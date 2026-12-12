@@ -10,7 +10,7 @@ signal wrapped(mirrored: bool)
 @export var copy_radius := 1.6        ## draw copies whose centre is within this many room diagonals
 @export var max_copies := 160
 @export var show_edges := false      ## wireframe of the room box (gives the trick away)
-@export var haze_style := 2           ## 0 flat, 1 shimmer, 2 clears up close, 3 opaque; H cycles
+@export var haze_style := 2           ## 0 flat, 1 shimmer, 2 clears up close, 3 opaque
 @export var haze_opacity := 0.85
 @export var haze_inset := 0.02        ## pull sheets into the room so they don't z-fight the next copy's faces
 @export var plate_size := 1.4
@@ -258,14 +258,9 @@ func _physics_process(delta: float) -> void:
 	_update_plates()
 
 
-func set_haze(style: int) -> String:
+func set_haze(style: int) -> void:
 	haze_style = posmod(style, HAZE_NAMES.size())
 	_haze_mat.set_shader_parameter("style", haze_style)
-	return HAZE_NAMES[haze_style]
-
-
-func haze_name() -> String:
-	return HAZE_NAMES[haze_style]
 
 
 ## Plates are held by the player or any crate standing on them (in any nearby copy).
