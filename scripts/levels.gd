@@ -38,7 +38,7 @@ static func all() -> Array[Dictionary]:
 
 # --- Level drafts -------------------------------------------------------------------------------
 
-## Discovery: no haze, a plain wall splits the room. Crate and you on the +z side, ledge + goal on
+## Discovery: a plain wall splits the room. Crate and you on the +z side, ledge + goal on
 ## the other. Push the crate out the +z doorway and follow it: you're on the far side of the wall,
 ## and the crate is already there.
 static func crates_intro() -> Dictionary:
@@ -48,7 +48,6 @@ static func crates_intro() -> Dictionary:
 	boxes.append([Vector3(0, 0, 0), Vector3(15, 9, 0.5), WALL_C])            # wall across z = 0
 	boxes.append([Vector3(0, -3.6, -1.5), Vector3(6, 1.8, 2.5), LEDGE_C])    # ledge against it
 	lv["boxes"] = boxes
-	lv["haze"] = false
 	lv["spawn"] = Vector3(0, -3.5, 1.5)
 	lv["spawn_yaw"] = 0.0  # facing the dividing wall, so the x-ray shows the goal right behind it; doorway is behind you
 	lv["goal"] = Vector3(0, -1.6, -1.5)
