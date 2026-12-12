@@ -9,6 +9,13 @@ signal wrapped(mirrored: bool)
 
 @export var copy_radius := 1.6        ## draw copies whose centre is within this many room diagonals
 @export var max_copies := 160
+@export var show_edges := false      ## wireframe of the room box (gives the trick away)
+@export var haze_style := 1           ## 0 flat, 1 shimmer, 2 clears up close, 3 opaque; H cycles
+@export var haze_opacity := 0.85
+@export var plate_size := 1.4
+@export var plate_color := Color(0.85, 0.2, 0.25)
+@export var plate_on_color := Color(0.3, 0.9, 0.4)
+@export var door_color := Color(0.6, 0.15, 0.2)
 @export var edge_thickness := 0.06
 @export var edge_color := Color(0.9, 0.9, 1.0)
 @export var goal_color := Color(1.0, 0.85, 0.1)
@@ -43,6 +50,16 @@ var _crate_push: Array[Vector3] = []
 var _crate_frame: Array[Transform3D] = []   # crate's copy frame -> scene, as last placed
 var _crate_mm: MultiMesh
 
+## Plates: [floor-top centre, id]. Doors: [centre, size, id], solid while no plate with its id is held.
+const HAZE_NAMES := ["flat", "shimmer", "clears up close", "opaque"]
+var _haze_mat: ShaderMaterial
+var _plates: Array = []
+var _plate_vis: Array = []   # [up MultiMeshInstance3D, pressed MultiMeshInstance3D]
+var _doors: Array = []
+var _door_vis: Array[MultiMeshInstance3D] = []
+var _door_closed: Array[bool] = []
+var _door_shape_start := 0   # door shapes come after the box shapes in every body
+
 
 func load_level(lv: Dictionary) -> void:
 	for c in get_children():
@@ -55,7 +72,12 @@ func load_level(lv: Dictionary) -> void:
 	_crate_vel.clear()
 	_crate_push.clear()
 	_crate_frame.clear()
+	_plate_vis.clear()
+	_door_vis.clear()
+	_door_closed.clear()
 	level = lv
+	_plates = lv.get("plates", [])
+	_doors = lv.get("doors", [])
 	room_size = lv["room"]
 	half = room_size / 2.0
 	gens.clear()
@@ -72,12 +94,27 @@ func load_level(lv: Dictionary) -> void:
 		mi.mesh = mesh
 		mi.transform = g
 		_visual_root.add_child(mi)
+	# One haze sheet mesh per copy (separate instances so transparency sorts per room).
+	_haze_mat = ShaderMaterial.new()
+	_haze_mat.shader = preload("res://scripts/haze.gdshader")
+	_haze_mat.set_shader_parameter("opacity", haze_opacity)
+	set_haze(haze_style)
+	var haze := _build_haze_mesh()
+	for g in copies:
+		var hi := MeshInstance3D.new()
+		hi.mesh = haze
+		hi.material_override = _haze_mat
+		hi.transform = g
+		_visual_root.add_child(hi)
 
 	# Collision only for the home room and its direct neighbours (faces, edges, corners).
 	_collision_root = Node3D.new()
 	add_child(_collision_root)
 	for b: Array in lv["boxes"]:
 		_solid_centres.append(b[0])
+	_door_shape_start = _solid_centres.size()
+	for d: Array in _doors:
+		_solid_centres.append(d[0])
 	var near := room_size.length() * 1.01
 	for i in copies.size():
 		if copies[i].origin.length() > near:
@@ -89,9 +126,26 @@ func load_level(lv: Dictionary) -> void:
 			var cs := CollisionShape3D.new()
 			cs.shape = shape
 			body.add_child(cs)
+		for d: Array in _doors:
+			var dshape := BoxShape3D.new()
+			dshape.size = d[1]
+			var dcs := CollisionShape3D.new()
+			dcs.shape = dshape
+			body.add_child(dcs)
 		_collision_root.add_child(body)
 		_bodies.append(body)
 		_body_copy.append(i)
+
+	for d: Array in _doors:
+		_door_vis.append(_copies_mmi(_box_mesh(d[0], d[1], door_color)))
+		_door_closed.append(true)
+	for pl: Array in _plates:
+		var top: Vector3 = pl[0]
+		var sz := Vector3(plate_size, 0.12, plate_size)
+		var up := _copies_mmi(_box_mesh(top + Vector3(0, 0.06, 0), sz, plate_color))
+		var down := _copies_mmi(_box_mesh(top + Vector3(0, 0.01, 0), sz, plate_on_color))
+		down.visible = false
+		_plate_vis.append([up, down])
 
 	var crate_list: Array = lv.get("crates", [])
 	_crate_mm = MultiMesh.new()
@@ -195,6 +249,115 @@ func _physics_process(delta: float) -> void:
 		_crate_vel[i] = v
 		_place_crate(i)
 	_update_crate_visuals()
+	_update_plates()
+
+
+func set_haze(style: int) -> String:
+	haze_style = posmod(style, HAZE_NAMES.size())
+	_haze_mat.set_shader_parameter("style", haze_style)
+	return HAZE_NAMES[haze_style]
+
+
+func haze_name() -> String:
+	return HAZE_NAMES[haze_style]
+
+
+## Plates are held by the player or any crate standing on them (in any nearby copy).
+func _update_plates() -> void:
+	if _plates.is_empty():
+		return
+	var player := to_local_room(focus.global_position) if focus else Vector3(INF, INF, INF)
+	var held := {}
+	for i in _plates.size():
+		var top: Vector3 = _plates[i][0]
+		var on := _on_plate(player, top)
+		for c in _crate_pos:
+			on = on or _on_plate(c, top)
+		_plate_vis[i][0].visible = not on
+		_plate_vis[i][1].visible = on
+		if on:
+			held[_plates[i][1]] = true
+	for j in _doors.size():
+		var d: Array = _doors[j]
+		var closed := not held.has(d[2])
+		if closed and not _door_closed[j] and _door_blocked(d, player):
+			closed = false  # never close a door on something
+		if closed == _door_closed[j]:
+			continue
+		_door_closed[j] = closed
+		_door_vis[j].visible = closed
+		for b in _bodies:
+			(b.get_child(_door_shape_start + j) as CollisionShape3D).set_deferred("disabled", not closed)
+
+
+func _on_plate(q: Vector3, top: Vector3) -> bool:
+	var r := plate_size / 2.0 + 0.2
+	for k in _body_copy:
+		var d := copies[k].affine_inverse() * q - top
+		if absf(d.x) < r and absf(d.z) < r and d.y > 0.0 and d.y < 1.3:
+			return true
+	return false
+
+
+func _door_blocked(d: Array, player: Vector3) -> bool:
+	var box := AABB(d[0] - d[1] / 2.0, d[1])
+	for k in _body_copy:
+		var inv := copies[k].affine_inverse()
+		if box.grow(0.5).has_point(inv * player):
+			return true
+		for c in _crate_pos:
+			if box.grow(0.5).has_point(inv * c):
+				return true
+	return false
+
+
+## A MultiMesh with one instance per room copy, under the visual root.
+func _copies_mmi(mesh: Mesh) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = copies.size()
+	for k in copies.size():
+		mm.set_instance_transform(k, copies[k])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	_visual_root.add_child(mmi)
+	return mmi
+
+
+func _box_mesh(centre: Vector3, sz: Vector3, color: Color) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_box(st, centre, sz, color)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	return st.commit()
+
+
+## Quads on the +x, +y, +z faces only: every face plane of the tiling is the + face of exactly
+## one copy, so no two sheets overlap.
+func _build_haze_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for a in 3:
+		var u := (a + 1) % 3
+		var v := (a + 2) % 3
+		var corners: Array[Vector3] = []
+		for su in [-1.0, 1.0]:
+			for sv in [-1.0, 1.0]:
+				var p := Vector3.ZERO
+				p[a] = half[a]
+				p[u] = su * half[u]
+				p[v] = sv * half[v]
+				corners.append(p)
+		for idx in [0, 1, 3, 0, 3, 2]:
+			var p: Vector3 = corners[idx]
+			st.set_uv(Vector2(p[u], p[v]) / 4.0)
+			st.add_vertex(p)
+	return st.commit()
 
 
 ## Put the crate's body at the copy of its room-local position nearest the player.
@@ -290,7 +453,7 @@ func _build_room_mesh() -> ArrayMesh:
 	for b: Array in level["boxes"]:
 		_add_box(st, b[0], b[1], b[2])
 	_add_box(st, level["goal"], Vector3.ONE * goal_size, goal_color)
-	for a in 3:
+	for a in (3 if show_edges else 0):
 		for s1 in [-1.0, 1.0]:
 			for s2 in [-1.0, 1.0]:
 				var c := Vector3.ZERO

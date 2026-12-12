@@ -22,6 +22,7 @@ const LEDGE_C := Color(0.8, 0.5, 0.9)
 static func all() -> Array[Dictionary]:
 	return [
 		crates_intro(),
+		pressure_plate(),
 		through_the_wall(),
 		half_turn_drop(),
 		quarter_turn_drop(),
@@ -35,9 +36,10 @@ static func all() -> Array[Dictionary]:
 
 ## Push the crate to the ledge, climb.
 static func crates_intro() -> Dictionary:
-	var boxes := full_floor()
-	boxes.append([Vector3(0, -3.6, -6), Vector3(6, 1.8, 3), LEDGE_C])
 	var lv := make("Crates", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, [doorway(0, 0.0)]))  # a portal pair to wander through
+	boxes.append([Vector3(0, -3.6, -6), Vector3(6, 1.8, 3), LEDGE_C])
 	lv["boxes"] = boxes
 	lv["spawn"] = Vector3(0, -3.5, 5)
 	lv["goal"] = Vector3(0, -1.6, -6)
@@ -45,12 +47,30 @@ static func crates_intro() -> Dictionary:
 	return lv
 
 
-## Fence splits the room. Push the crate away from the ledge: it comes round through the wall.
-static func through_the_wall() -> Dictionary:
+## Hold the plate with the crate to keep the door open.
+static func pressure_plate() -> Dictionary:
+	var lv := make("Pressure plate", ["shift", "shift", "shift"])
 	var boxes := full_floor()
-	boxes.append([Vector3(0, -2.5, 0), Vector3(16, 4, 0.5), WALL_C])
-	boxes.append([Vector3(0, -3.6, 1.5), Vector3(4, 1.8, 2.5), LEDGE_C])
+	boxes.append_array(shell(lv, [doorway(0, 0.0)]))
+	boxes.append([Vector3(-4.25, 0.25, -4), Vector3(6.5, 9.5, 0.5), WALL_C])  # wall across z = -4...
+	boxes.append([Vector3(4.25, 0.25, -4), Vector3(6.5, 9.5, 0.5), WALL_C])
+	boxes.append([Vector3(0, 1.75, -4), Vector3(2, 6.5, 0.5), WALL_C])       # ...lintel over the door
+	lv["boxes"] = boxes
+	lv["doors"] = [[Vector3(0, -3, -4), Vector3(2, 3, 0.5), "a"]]
+	lv["plates"] = [[Vector3(4, -4.5, 2), "a"]]
+	lv["crates"] = [Vector3(-3, -4, 2)]
+	lv["spawn"] = Vector3(0, -3.5, 5)
+	lv["goal"] = Vector3(0, -3.5, -6)
+	return lv
+
+
+## A solid wall splits the room in two. The only way across is the portal in the z wall.
+static func through_the_wall() -> Dictionary:
 	var lv := make("Through the wall", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, [doorway(2, 0.0)]))
+	boxes.append([Vector3(0, 0.25, 0), Vector3(15, 9.5, 0.5), WALL_C])
+	boxes.append([Vector3(0, -3.6, 1.5), Vector3(4, 1.8, 2.5), LEDGE_C])
 	lv["boxes"] = boxes
 	lv["spawn"] = Vector3(0, -3.5, -1)
 	lv["goal"] = Vector3(0, -1.6, 1.2)
@@ -58,16 +78,19 @@ static func through_the_wall() -> Dictionary:
 	return lv
 
 
-## The pen has no door. Drop the crate (and yourself) through the hole: the half-turn
-## floor brings you down at (-x, -z).
+## The sealed tower is only open to the sky. A trapdoor (held open by the plate) drops you in:
+## the half-turn floor brings you down at (-x, -z). Needs one crate on the plate, one dropped.
 static func half_turn_drop() -> Dictionary:
-	var boxes := floor_with_hole(Vector2(4, -4))
-	boxes.append_array(pen(Vector2(-4, 4)))
 	var lv := make("Half-turn drop", ["shift", "half", "shift"])
+	var boxes := floor_with_hole(Vector2(4, -4))
+	boxes.append_array(shell(lv, []))
+	boxes.append_array(pen(Vector2(-4, 4), true))
 	lv["boxes"] = boxes
-	lv["spawn"] = Vector3(4, -3.5, 2.5)
+	lv["doors"] = [[Vector3(4, -4.75, -4), Vector3(2, 0.5, 2), "a"]]
+	lv["plates"] = [[Vector3(-4, -4.5, -4), "a"]]
+	lv["spawn"] = Vector3(0, -3.5, 2.5)
 	lv["goal"] = Vector3(-6, -1.6, 4)
-	lv["crates"] = [Vector3(4, -4, 0)]
+	lv["crates"] = [Vector3(4, -4, 0), Vector3(-4, -4, -1)]
 	return lv
 
 
@@ -123,6 +146,77 @@ static func sandbox() -> Dictionary:
 
 # --- Building blocks ----------------------------------------------------------------------------
 
+## Solid outer walls on the x and z faces (0.5 thick, floor to ceiling), with walk-through portals.
+## Each portal is [axis, Rect2] on the +axis face in (u, v) = (axis+1, axis+2) coords; the matching
+## hole on the -axis face is found through the gluing, so mirrors/turns line up automatically.
+static func shell(lv: Dictionary, portals: Array) -> Array:
+	var out := []
+	var room: Vector3 = lv["room"]
+	var half := room / 2.0
+	for a: int in [0, 2]:
+		var u := (a + 1) % 3
+		var v := (a + 2) % 3
+		var t: Transform3D = lv["glue"][a]
+		var cuts_plus := []
+		var cuts_minus := []
+		for pt: Array in portals:
+			if pt[0] != a:
+				continue
+			var r: Rect2 = pt[1]
+			cuts_plus.append(r)
+			var c0 := Vector3.ZERO
+			var c1 := Vector3.ZERO
+			c0[a] = half[a]
+			c1[a] = half[a]
+			c0[u] = r.position.x
+			c0[v] = r.position.y
+			c1[u] = r.end.x
+			c1[v] = r.end.y
+			var m0 := t * c0
+			var m1 := t * c1
+			cuts_minus.append(Rect2(Vector2(minf(m0[u], m1[u]), minf(m0[v], m1[v])),
+				Vector2(absf(m1[u] - m0[u]), absf(m1[v] - m0[v]))))
+		for side in [1.0, -1.0]:
+			var pieces := [Rect2(Vector2(-half[u], -half[v]), Vector2(room[u], room[v]))]
+			for cut: Rect2 in (cuts_plus if side > 0.0 else cuts_minus):
+				pieces = _subtract(pieces, cut)
+			for p: Rect2 in pieces:
+				var c := Vector3.ZERO
+				var sz := Vector3.ZERO
+				c[a] = side * (half[a] - 0.25)
+				sz[a] = 0.5
+				c[u] = p.get_center().x
+				sz[u] = p.size.x
+				c[v] = p.get_center().y
+				sz[v] = p.size.y
+				out.append([c, sz, WALL_C])
+	return out
+
+
+## Portal in the +axis wall (axis 0 = x, 2 = z), standing on the floor, centred at `along`.
+static func doorway(axis: int, along: float, width := 2.0, height := 3.0) -> Array:
+	if axis == 0:  # u = y, v = z
+		return [0, Rect2(Vector2(-4.5, along - width / 2.0), Vector2(height, width))]
+	return [2, Rect2(Vector2(along - width / 2.0, -4.5), Vector2(width, height))]  # u = x, v = y
+
+
+static func _subtract(pieces: Array, cut: Rect2) -> Array:
+	var out := []
+	for r: Rect2 in pieces:
+		if not r.intersects(cut):
+			out.append(r)
+			continue
+		var i := r.intersection(cut)
+		for p in [
+			Rect2(r.position.x, r.position.y, i.position.x - r.position.x, r.size.y),
+			Rect2(i.end.x, r.position.y, r.end.x - i.end.x, r.size.y),
+			Rect2(i.position.x, r.position.y, i.size.x, i.position.y - r.position.y),
+			Rect2(i.position.x, i.end.y, i.size.x, r.end.y - i.end.y),
+		]:
+			if p.size.x > 0.001 and p.size.y > 0.001:
+				out.append(p)
+	return out
+
 static func full_floor() -> Array:
 	return [[Vector3(0, -4.75, 0), Vector3(16, 0.5, 16), FLOOR_C]]
 
@@ -148,12 +242,15 @@ static func floor_with_hole(h: Vector2, size := 2.0) -> Array:
 
 
 ## 5x5 walled pen centred at (c.x, c.y) in xz, too tall to climb, with a 1.8 ledge along its -x side.
-static func pen(c: Vector2) -> Array:
+## tall: walls go to the ceiling, so you can't see in.
+static func pen(c: Vector2, tall := false) -> Array:
+	var h := 9.5 if tall else 4.0
+	var y := -4.5 + h / 2.0
 	return [
-		[Vector3(c.x - 2.75, -2.5, c.y), Vector3(0.5, 4, 6), WALL_C],
-		[Vector3(c.x + 2.75, -2.5, c.y), Vector3(0.5, 4, 6), WALL_C],
-		[Vector3(c.x, -2.5, c.y - 2.75), Vector3(5, 4, 0.5), WALL_C],
-		[Vector3(c.x, -2.5, c.y + 2.75), Vector3(5, 4, 0.5), WALL_C],
+		[Vector3(c.x - 2.75, y, c.y), Vector3(0.5, h, 6), WALL_C],
+		[Vector3(c.x + 2.75, y, c.y), Vector3(0.5, h, 6), WALL_C],
+		[Vector3(c.x, y, c.y - 2.75), Vector3(5, h, 0.5), WALL_C],
+		[Vector3(c.x, y, c.y + 2.75), Vector3(5, h, 0.5), WALL_C],
 		[Vector3(c.x - 2, -3.6, c.y), Vector3(1, 1.8, 5), LEDGE_C],
 	]
 

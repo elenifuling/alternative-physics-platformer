@@ -29,6 +29,8 @@ func _ready() -> void:
 	_levels = Levels.all()
 	var args := _user_args()
 	load_level(int(args.get("level", start_level)))
+	if args.has("haze"):
+		space.set_haze(int(args["haze"]))
 	if args.has("shot"):
 		_screenshot(args)
 
@@ -43,14 +45,16 @@ func load_level(i: int) -> void:
 func _process(_delta: float) -> void:
 	if space.at_goal(player.global_position):
 		load_level(level_index + 1)
-	_hud.text = "%d/%d  %s%s\nWASD move · Space jump · R restart · N next · click: capture mouse · Esc: release" % [
+	_hud.text = "%d/%d  %s%s\nWASD move · Space jump · R restart · N next · H haze (%s) · click: capture mouse · Esc: release" % [
 		level_index + 1, _levels.size(), _levels[level_index]["name"],
-		"   [world mirrored]" if space.is_mirrored() else ""]
+		"   [world mirrored]" if space.is_mirrored() else "", space.haze_name()]
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart"):
 		load_level(level_index)
+	elif event.is_action_pressed("haze"):
+		space.set_haze(space.haze_style + 1)
 	elif event.is_action_pressed("next_level"):
 		load_level(level_index + 1)
 
@@ -59,7 +63,7 @@ func _setup_input() -> void:
 	var keys := {
 		"forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN],
 		"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
-		"jump": [KEY_SPACE], "restart": [KEY_R], "next_level": [KEY_N],
+		"jump": [KEY_SPACE], "restart": [KEY_R], "next_level": [KEY_N], "haze": [KEY_H],
 	}
 	for action: String in keys:
 		if InputMap.has_action(action):
