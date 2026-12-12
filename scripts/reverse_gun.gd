@@ -1,11 +1,14 @@
 extends Node3D
 ## The reverse maglev gun (level key "gun"). Click a surface: the beam starts at the impact point and
 ## finds its own way back to the gun, round walls and through the gluings (see beam_path.gd). It
-## destroys every monster it passes through.
+## destroys every monster it passes through, and kills the player if it comes through them from behind.
+## A copy of the player counts as a surface: aim at one and you shoot yourself in the back.
 ##
 ## With the x-ray on (hold X), the shot goes through the first wall and lands on what is behind it.
 ## Glass never stops a shot being aimed, but the beam still has to go round it.
 ## This node follows the space's W: the beam is in room-local coords and drawn in every copy.
+
+signal hit_player
 
 const BeamPath = preload("res://scripts/beam_path.gd")
 const HUGE_AABB := AABB(Vector3.ONE * -200.0, Vector3.ONE * 400.0)
@@ -16,13 +19,16 @@ const SIDES := 8  # of the beam's tube
 @export var beam_radius := 0.07
 @export var aim_range := 45.0
 @export var draw_distance := 33.0  ## only draw the beam in copies whose centre is this close
+@export var hurt_radius := 0.3     ## a beam this close to the middle of the player's body kills them...
+@export var safe_length := 0.6     ## ...except for its last stretch, which always ends at the gun
+@export var death_delay := 0.35    ## seconds between being hit and dying, so you see what happened
 @export var follow_length := 4.0   ## this much of the beam bends to stay on the moving gun
 
 var player    # set by main
 var space     # GluedSpace, set by main
 var monsters  # set by main
 var enabled := false
-var aim := {}  # what a click would hit: {position, normal, through}, scene coords. Empty: nothing
+var aim := {}  # what a click would hit: {position, normal, through, self}, scene coords. Empty: nothing
 
 var _search: BeamPath
 var _task := -1
@@ -32,6 +38,8 @@ var _head := 0.0
 var _checked := 0
 var _fade := 0.0
 var _kick := 0.0
+var _at_self := false  # the current shot was aimed at a copy of the player
+var _dying := -1.0     # seconds left to live once hit
 var _beam := ArrayMesh.new()
 var _beam_copies := MultiMesh.new()
 var _beam_mat := ShaderMaterial.new()
@@ -39,6 +47,7 @@ var _model: Node3D
 var _muzzle: Node3D
 var _core_mat: StandardMaterial3D
 var _marker: MeshInstance3D
+var _marker_mat: StandardMaterial3D
 var _crosshair: CanvasLayer
 
 
@@ -64,6 +73,7 @@ func reset(on: bool) -> void:
 	enabled = on
 	_drop_search()
 	_clear_beam()
+	_dying = -1.0
 	aim = {}
 	var near: Array[Transform3D] = []
 	for g: Transform3D in (space.copies if on else []):
@@ -93,6 +103,7 @@ func fire() -> void:
 	impact = space.wrap_local(impact) * impact
 	_search = BeamPath.new(space.half, space.gens, space.solids())
 	_task = WorkerThreadPool.add_task(_search.solve.bind(impact, _muzzle_local()))
+	_at_self = aim["self"]
 	_kick = 1.0
 
 
@@ -110,11 +121,51 @@ func _process(delta: float) -> void:
 	if not _path.is_empty():
 		_advance_beam(delta)
 	_update_view()
+	if _dying >= 0.0:
+		_dying -= delta
+		if _dying < 0.0:
+			hit_player.emit()  # this resets the gun
 
 
 func _find_aim() -> Dictionary:
 	var eye: Transform3D = player._cam.global_transform
-	return space.aim_ray(eye.origin, -eye.basis.z.normalized(), aim_range, space.xray_amount() > 0.3, player)
+	var dir := -eye.basis.z.normalized()
+	var found: Dictionary = space.aim_ray(eye.origin, dir, aim_range, space.xray_amount() > 0.3, player)
+	found["self"] = false
+	# Is a copy of the player in the way? With the x-ray, only one behind the skipped wall counts.
+	var start := eye.origin
+	if (found["wall"] as AABB).has_volume():
+		var exit: Variant = (found["wall"] as AABB).intersects_ray(found["position"], -dir)
+		if exit is Vector3:
+			start = exit
+	_aim_at_self(found, start, dir)
+	return {} if found["miss"] and not found["self"] else found
+
+
+func _aim_at_self(found: Dictionary, start: Vector3, dir: Vector3) -> void:
+	var body: Transform3D = space.W.affine_inverse() * player.global_transform
+	for i in range(1, space.copies.size()):  # copy 0 is the player themselves
+		var copy: Transform3D = space.W * space.copies[i] * body
+		var near := Geometry3D.get_closest_points_between_segments(start, found["position"],
+				copy * (Vector3.UP * 0.4), copy * (Vector3.DOWN * 0.4))
+		var miss := near[0].distance_to(near[1])
+		if miss < 0.4:
+			var front := near[0] - dir * sqrt(0.16 - miss * miss)
+			if (front - start).dot(dir) > 0.0:
+				found["position"] = front
+				found["normal"] = near[1].direction_to(front)
+				found["self"] = true
+
+
+## Does this point of the beam lie inside the player's body?
+func _in_player(p: Vector3) -> bool:
+	var body: Transform3D = (space.W.affine_inverse() * player.global_transform).affine_inverse()
+	for g: Transform3D in space.copies:
+		var q := body * (g * p)
+		q.y = maxf(absf(q.y) - 0.4, 0.0)
+		if q.length() < hurt_radius:
+			return true
+	return false
 
 
 func _start_beam(path: PackedVector3Array) -> void:
@@ -136,10 +187,12 @@ func _advance_beam(delta: float) -> void:
 		_head = minf(_head + beam_speed * delta, total)
 		while _checked < _path.size() and _lengths[_checked] <= _head:
 			monsters.strike(_path[_checked])
+			if _dying < 0.0 and (_at_self or _lengths[_checked] < total - safe_length and _in_player(_path[_checked])):
+				_dying = death_delay
 			_checked += 1
 		if _head >= total:
 			_kick = 1.0  # caught
-	else:
+	elif _dying < 0.0:
 		_fade -= delta / fade_time
 		if _fade <= 0.0:
 			_clear_beam()
@@ -211,6 +264,7 @@ func _update_view() -> void:
 	_crosshair.visible = shown
 	_marker.visible = shown and not aim.is_empty() and not busy()
 	if _marker.visible:
+		_marker_mat.albedo_color = Color(1.0, 0.25, 0.2) if aim["self"] else Color(0.5, 1.0, 1.0)
 		var n: Vector3 = aim["normal"]
 		var side := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
 		_marker.global_transform = Transform3D(Basis(side, n, side.cross(n)), aim["position"] + n * 0.03)
@@ -265,13 +319,13 @@ func _build_marker() -> void:
 	ring.outer_radius = 0.22
 	ring.rings = 24
 	ring.ring_segments = 6
-	var material := _flat(Color(0.5, 1.0, 1.0))
-	material.no_depth_test = true
-	material.render_priority = 20
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_marker_mat = _flat(Color.WHITE)
+	_marker_mat.no_depth_test = true
+	_marker_mat.render_priority = 20
+	_marker_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_marker = MeshInstance3D.new()
 	_marker.mesh = ring
-	_marker.material_override = material
+	_marker.material_override = _marker_mat
 	_marker.top_level = true
 	add_child(_marker)
 	_crosshair = CanvasLayer.new()

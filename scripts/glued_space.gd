@@ -545,8 +545,8 @@ func can_see(from: Vector3, to: Vector3, ignore: CollisionObject3D) -> bool:
 	return false
 
 
-## The surface a shot from `from` along `dir` lands on: {position, normal, through} in scene coords, or
-## empty. Glass is skipped; with `through`, so is the first thing that isn't glass, and the result's
+## The surface a shot from `from` along `dir` lands on: {position, normal, through, miss} in scene coords.
+## `miss` means there is no surface within `reach`; position is then the end of the ray. Glass is skipped; with `through`, so is the first thing that isn't glass, and the result's
 ## "wall" is the scene-space box that was skipped.
 func aim_ray(from: Vector3, dir: Vector3, reach: float, through: bool, ignore: CollisionObject3D) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from, from + dir * reach, 0xFFFFFFFF, [ignore.get_rid()])
@@ -555,7 +555,7 @@ func aim_ray(from: Vector3, dir: Vector3, reach: float, through: bool, ignore: C
 	for _i in 24:
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if hit.is_empty():
-			return {}
+			break
 		query.from = hit["position"] + dir * 0.01
 		if _is_glass(hit):
 			continue
@@ -567,8 +567,8 @@ func aim_ray(from: Vector3, dir: Vector3, reach: float, through: bool, ignore: C
 		if in_solid(hit["position"] - dir * 0.1):
 			wall = wall.merge(_solid_bounds(hit))
 			continue
-		return {"position": hit["position"], "normal": hit["normal"], "through": through, "wall": wall}
-	return {}
+		return {"position": hit["position"], "normal": hit["normal"], "through": through, "wall": wall, "miss": false}
+	return {"position": from + dir * reach, "normal": -dir, "through": through, "wall": wall, "miss": true}
 
 
 ## Every solid box right now, room-local: level boxes (glass too) and closed doors.

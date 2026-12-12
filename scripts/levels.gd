@@ -308,6 +308,7 @@ static func reverse_shot() -> Dictionary:
 	boxes.append([Vector3(2.25, 0, 0), Vector3(10.5, 9, 0.5), WALL_C])       # gap on the left only
 	lv["boxes"] = boxes
 	lv["gun"] = true
+	lv["haze"] = false  # it would hide your own copies when you x-ray the outer walls
 	lv["monsters"] = [[Vector3(1, -4.5, -2.3), 9.0]]
 	lv["spawn"] = Vector3(4, -3.5, 5)
 	lv["goal"] = Vector3(5.5, -3.5, -5.5)

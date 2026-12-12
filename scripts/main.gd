@@ -54,6 +54,7 @@ func _ready() -> void:
 	_gun.player = player
 	_gun.space = space
 	_gun.monsters = _monsters
+	_gun.hit_player.connect(_die)
 	add_child(_gun)
 	_ftl_hud = FtlHud.instantiate()
 	_ftl_hud.drive = player.drive
@@ -79,7 +80,8 @@ func _spawn_player() -> void:
 	var lv := _levels[level_index]
 	player.reset(lv["spawn"])
 	# Seeing yourself from behind is the hint for how to deal with monsters.
-	_afterimages.reset(player.ftl_enabled or lv.has("monsters"))
+	# With the gun, those copies are something you can shoot.
+	_afterimages.reset(player.ftl_enabled or lv.has("monsters") or lv.has("gun"))
 	_monsters.reset(lv.get("monsters", []))
 	_gun.reset(lv.get("gun", false))
 	player.look(deg_to_rad(lv.get("spawn_yaw", 0.0)), 0.0)
