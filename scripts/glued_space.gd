@@ -69,6 +69,9 @@ var _mover_bodies: Array[StaticBody3D] = []
 var _mover_vis: Array[MultiMesh] = []
 var _mover_phase: Array[float] = []
 
+## Room-local body centres of critters, kept up to date by monsters.gd. They hold plates like crates.
+var critters: Array[Vector3] = []
+
 ## Plates: [floor-top centre, id]. Doors: [centre, size, id], solid while no plate with its id is held.
 const HAZE_NAMES := ["flat", "shimmer", "clears up close", "opaque"]
 var _haze_mat: ShaderMaterial
@@ -397,7 +400,7 @@ func _update_plates() -> void:
 	for i in _plates.size():
 		var top: Vector3 = _plates[i][0]
 		var on := _on_plate(player, top)
-		for c in _crate_pos:
+		for c in _crate_pos + critters:
 			on = on or _on_plate(c, top)
 		_plate_vis[i][0].visible = not on
 		_plate_vis[i][1].visible = on
@@ -416,6 +419,15 @@ func _update_plates() -> void:
 			(b.get_child(_door_shape_start + j) as CollisionShape3D).set_deferred("disabled", not closed)
 
 
+## Floor-top centre of the plate nearest room-local point p, or Vector3.INF if there are none.
+func nearest_plate(p: Vector3) -> Vector3:
+	var best := Vector3.INF
+	for pl: Array in _plates:
+		if not best.is_finite() or p.distance_squared_to(pl[0]) < p.distance_squared_to(best):
+			best = pl[0]
+	return best
+
+
 func _on_plate(q: Vector3, top: Vector3) -> bool:
 	var r := plate_size / 2.0 + 0.2
 	for k in _body_copy:
@@ -431,7 +443,7 @@ func _door_blocked(d: Array, player: Vector3) -> bool:
 		var inv := copies[k].affine_inverse()
 		if box.grow(0.5).has_point(inv * player):
 			return true
-		for c in _crate_pos:
+		for c in _crate_pos + critters:
 			if box.grow(0.5).has_point(inv * c):
 				return true
 	return false
@@ -500,6 +512,40 @@ func _place_crate(i: int) -> void:
 	var m: Transform3D = W * copies[_nearest_copy(p)]
 	_crate_frame[i] = m
 	_crates[i].global_transform = Transform3D(Basis.IDENTITY, m * p)  # a cube: rotation doesn't matter
+
+
+## The gluing that brings a room-local point that left the box back inside it.
+func wrap_local(p: Vector3) -> Transform3D:
+	var total := Transform3D.IDENTITY
+	for _i in 6:
+		var axis := -1
+		for a in 3:
+			if absf(p[a]) > half[a]:
+				axis = a
+				break
+		if axis < 0:
+			break
+		var g := gens[2 * axis] if p[axis] > 0.0 else gens[2 * axis + 1]
+		p = g * p
+		total = g * total
+	return total
+
+
+## Line of sight between two scene points. Glass is see-through; walls, doors and crates are not.
+func can_see(from: Vector3, to: Vector3, ignore: CollisionObject3D) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF, [ignore.get_rid()])
+	var step := from.direction_to(to) * 0.01
+	for _i in 12:
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			return true
+		var shape: int = hit["shape"]
+		var is_glass: bool = hit["collider"] is StaticBody3D and hit["collider"] in _bodies and shape < _door_shape_start \
+				and (level["boxes"][shape][2] as Color).a < 1.0
+		if not is_glass:
+			return false
+		query.from = hit["position"] + step
+	return false
 
 
 ## Which copy of room-local point p is closest to the player.

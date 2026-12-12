@@ -80,6 +80,10 @@ func play_intro(delay: float, hold: float) -> void:
 	_intro.tween_callback(space.set_home_only.bind(false))
 
 
+func in_intro() -> bool:
+	return _intro != null and _intro.is_running()
+
+
 ## 0 = normal first-person view, 1 = fully zoomed out.
 func _set_intro(t: float) -> void:
 	var off := Vector3(0, intro_rise, intro_pull_back) * t
@@ -153,7 +157,7 @@ func _target_speed(running: bool) -> float:
 
 
 func _update_fov(delta: float) -> void:
-	if _intro and _intro.is_running():
+	if in_intro():
 		return  # the intro drives the camera
 	var amount := 1.0 if drive.state == FtlDrive.State.ACTIVE else drive.charge
 	_cam.fov = lerpf(_cam.fov, lerpf(75.0, ftl_fov, amount), 1.0 - exp(-8.0 * delta))
