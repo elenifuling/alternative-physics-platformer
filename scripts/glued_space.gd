@@ -107,7 +107,7 @@ func load_level(lv: Dictionary) -> void:
 	_haze_mat.set_shader_parameter("opacity", haze_opacity)
 	set_haze(haze_style)
 	var haze := _build_haze_mesh()
-	for g in copies:
+	for g in (copies if lv.get("haze", true) else []):  # level key "haze": false = clear openings
 		var hi := MeshInstance3D.new()
 		hi.mesh = haze
 		hi.material_override = _haze_mat
