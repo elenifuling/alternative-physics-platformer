@@ -76,6 +76,9 @@ func _physics_process(delta: float) -> void:
 		dir = dir.normalized()
 	velocity = dir * move_speed + up * v_up
 	move_and_slide()
+	for c in get_slide_collision_count():
+		var col := get_slide_collision(c)
+		space.push_crate(col.get_collider(), -col.get_normal())
 	space.check_wrap(self)
 
 

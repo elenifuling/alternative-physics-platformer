@@ -14,6 +14,11 @@ signal wrapped(mirrored: bool)
 @export var goal_color := Color(1.0, 0.85, 0.1)
 @export var goal_size := 0.8
 @export var goal_reach := 1.2
+@export var crate_size := 1.0
+@export var crate_color := Color(0.85, 0.55, 0.25)
+@export var crate_push_speed := 3.0
+@export var crate_gravity := 20.0
+@export var crate_max_fall := 30.0
 
 var level: Dictionary
 var room_size := Vector3.ONE
@@ -28,6 +33,16 @@ var _bodies: Array[StaticBody3D] = []
 var _body_copy: Array[int] = []
 var _solid_centres: Array[Vector3] = []
 
+## Crates: state lives in room-local coords (_crate_pos/_crate_vel); the physics body sits at the
+## copy of that point nearest `focus` (the player), so it can be pushed through any wall.
+var focus: Node3D
+var _crates: Array[CharacterBody3D] = []
+var _crate_pos: Array[Vector3] = []
+var _crate_vel: Array[Vector3] = []
+var _crate_push: Array[Vector3] = []
+var _crate_frame: Array[Transform3D] = []   # crate's copy frame -> scene, as last placed
+var _crate_mm: MultiMesh
+
 
 func load_level(lv: Dictionary) -> void:
 	for c in get_children():
@@ -35,6 +50,11 @@ func load_level(lv: Dictionary) -> void:
 	_bodies.clear()
 	_body_copy.clear()
 	_solid_centres.clear()
+	_crates.clear()
+	_crate_pos.clear()
+	_crate_vel.clear()
+	_crate_push.clear()
+	_crate_frame.clear()
 	level = lv
 	room_size = lv["room"]
 	half = room_size / 2.0
@@ -73,6 +93,28 @@ func load_level(lv: Dictionary) -> void:
 		_bodies.append(body)
 		_body_copy.append(i)
 
+	var crate_list: Array = lv.get("crates", [])
+	_crate_mm = MultiMesh.new()
+	_crate_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_crate_mm.mesh = _build_crate_mesh()
+	_crate_mm.instance_count = copies.size() * crate_list.size()
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = _crate_mm
+	_visual_root.add_child(mmi)
+	for p: Vector3 in crate_list:
+		var cb := CharacterBody3D.new()
+		var cshape := BoxShape3D.new()
+		cshape.size = Vector3.ONE * crate_size
+		var ccs := CollisionShape3D.new()
+		ccs.shape = cshape
+		cb.add_child(ccs)
+		_collision_root.add_child(cb)
+		_crates.append(cb)
+		_crate_pos.append(p)
+		_crate_vel.append(Vector3.ZERO)
+		_crate_push.append(Vector3.ZERO)
+		_crate_frame.append(Transform3D.IDENTITY)
+
 	W = Transform3D.IDENTITY
 	_apply_w()
 
@@ -100,6 +142,83 @@ func check_wrap(body: Node3D) -> void:
 	W.origin += shift
 	_apply_w()
 	wrapped.emit(is_mirrored())
+
+
+## Player calls this for each slide collision. Pushes snap to the crate's local x or z axis.
+func push_crate(collider: Object, dir: Vector3) -> void:
+	if not collider is CharacterBody3D:
+		return
+	var i := _crates.find(collider)
+	if i < 0:
+		return
+	var d := _crate_frame[i].basis.inverse() * dir
+	d.y = 0.0
+	if d.length() < 0.5:
+		return  # mostly vertical contact (standing on it / bumping from below)
+	if absf(d.x) > absf(d.z):
+		d = Vector3(signf(d.x), 0, 0)
+	else:
+		d = Vector3(0, 0, signf(d.z))
+	_crate_push[i] = d * crate_push_speed
+
+
+func _physics_process(delta: float) -> void:
+	for i in _crates.size():
+		_place_crate(i)
+		var m := _crate_frame[i]
+		var body := _crates[i]
+		var v := _crate_vel[i]
+		if body.is_on_floor() and v.y < 0.0:
+			v.y = 0.0
+		v.y = maxf(v.y - crate_gravity * delta, -crate_max_fall)
+		v.x = _crate_push[i].x
+		v.z = _crate_push[i].z
+		_crate_push[i] = Vector3.ZERO
+		body.up_direction = (m.basis * Vector3.UP).normalized()
+		body.velocity = m.basis * v
+		body.move_and_slide()
+		var inv := m.affine_inverse()
+		var p := inv * body.global_position
+		v = inv.basis * body.velocity
+		for _k in 6:  # wrap back into the home box
+			var axis := -1
+			for a in 3:
+				if absf(p[a]) > half[a]:
+					axis = a
+					break
+			if axis < 0:
+				break
+			var g := gens[2 * axis] if p[axis] > 0.0 else gens[2 * axis + 1]
+			p = g * p
+			v = g.basis * v
+		_crate_pos[i] = p
+		_crate_vel[i] = v
+		_place_crate(i)
+	_update_crate_visuals()
+
+
+## Put the crate's body at the copy of its room-local position nearest the player.
+func _place_crate(i: int) -> void:
+	var p := _crate_pos[i]
+	var target := to_local_room(focus.global_position) if focus else Vector3.ZERO
+	var best := 0
+	var best_d := INF
+	for k in _body_copy:
+		var d := (copies[k] * p).distance_squared_to(target)
+		if d < best_d:
+			best_d = d
+			best = k
+	var m: Transform3D = W * copies[best]
+	_crate_frame[i] = m
+	_crates[i].global_transform = Transform3D(Basis.IDENTITY, m * p)  # a cube: rotation doesn't matter
+
+
+func _update_crate_visuals() -> void:
+	var n := copies.size()
+	for i in _crates.size():
+		var t := Transform3D(Basis.IDENTITY, _crate_pos[i])
+		for k in n:
+			_crate_mm.set_instance_transform(i * n + k, copies[k] * t)
 
 
 func down() -> Vector3:
@@ -133,6 +252,8 @@ func _apply_w() -> void:
 		for j in shapes.size():
 			var c := _solid_centres[j]
 			(shapes[j] as Node3D).position = Vector3(-c.x, c.y, c.z) if mirrored else c
+	for i in _crates.size():
+		_place_crate(i)
 
 
 func _enumerate_copies() -> Array[Transform3D]:
@@ -178,6 +299,24 @@ func _build_room_mesh() -> ArrayMesh:
 				var sz := Vector3.ONE * edge_thickness
 				sz[a] = room_size[a]
 				_add_box(st, c, sz, edge_color)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	return st.commit()
+
+
+func _build_crate_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_box(st, Vector3.ZERO, Vector3.ONE * crate_size, crate_color)
+	# darker bands so crates read as crates, not level blocks
+	var band := crate_color.darkened(0.45)
+	for a in 3:
+		var sz := Vector3.ONE * (crate_size + 0.02)
+		sz[a] = crate_size * 0.2
+		_add_box(st, Vector3.ZERO, sz, band)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.vertex_color_use_as_albedo = true

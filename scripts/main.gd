@@ -25,6 +25,7 @@ func _ready() -> void:
 	layer.add_child(_hud)
 	add_child(layer)
 	player.space = space
+	space.focus = player
 	_levels = Levels.all()
 	var args := _user_args()
 	load_level(int(args.get("level", start_level)))
