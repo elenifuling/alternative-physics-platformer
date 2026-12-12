@@ -1,0 +1,91 @@
+extends CharacterBody3D
+## First-person player. Gravity comes from the glued space, so it can change direction at a wall;
+## the body then rolls to stand up in the new gravity.
+
+@export var move_speed := 6.0
+@export var jump_velocity := 7.0
+@export var gravity_strength := 20.0
+@export var max_fall_speed := 30.0
+@export var mouse_sensitivity := 0.0025
+@export var up_align_speed := 5.0   ## radians/sec the body turns to match a new gravity
+@export var eye_height := 0.6       ## camera height above body centre
+
+var space  # GluedSpace, set by main
+var _head: Node3D
+var _pitch := 0.0
+
+
+func _ready() -> void:
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.4
+	shape.height = 1.6
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	add_child(cs)
+	_head = Node3D.new()
+	_head.position = Vector3(0, eye_height, 0)
+	add_child(_head)
+	var cam := Camera3D.new()
+	cam.near = 0.05
+	cam.far = 200.0
+	cam.current = true
+	_head.add_child(cam)
+
+
+func reset(pos: Vector3) -> void:
+	global_transform = Transform3D(Basis.IDENTITY, pos)
+	velocity = Vector3.ZERO
+	_pitch = 0.0
+	_head.rotation = Vector3.ZERO
+
+
+func look(yaw: float, pitch: float) -> void:
+	rotate_object_local(Vector3.UP, yaw)
+	_pitch = clampf(_pitch + pitch, -1.5, 1.5)
+	_head.rotation.x = _pitch
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.is_pressed():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed("ui_cancel"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var mm := event as InputEventMouseMotion
+		look(-mm.relative.x * mouse_sensitivity, -mm.relative.y * mouse_sensitivity)
+
+
+func _physics_process(delta: float) -> void:
+	if space == null:
+		return
+	var up: Vector3 = -space.down()
+	up_direction = up
+	_align_to(up, delta)
+
+	var v_up := velocity.dot(up)
+	if is_on_floor() and v_up < 0.0:
+		v_up = 0.0
+	v_up = maxf(v_up - gravity_strength * delta, -max_fall_speed)
+	if is_on_floor() and Input.is_action_just_pressed("jump"):
+		v_up = jump_velocity
+
+	var input := Input.get_vector("left", "right", "forward", "back")
+	var dir := global_basis.x * input.x + global_basis.z * input.y
+	dir -= up * dir.dot(up)
+	if dir.length() > 1.0:
+		dir = dir.normalized()
+	velocity = dir * move_speed + up * v_up
+	move_and_slide()
+	space.check_wrap(self)
+
+
+func _align_to(up: Vector3, delta: float) -> void:
+	var cur := global_basis.y
+	var angle := cur.angle_to(up)
+	if angle < 0.001:
+		return
+	var axis := cur.cross(up)
+	if axis.length() < 0.001:
+		axis = global_basis.z  # 180° flip: roll, so you keep facing the same way
+	var step := minf(angle, up_align_speed * delta)
+	global_basis = (Basis(axis.normalized(), step) * global_basis).orthonormalized()
