@@ -11,7 +11,7 @@ signal wrapped(mirrored: bool)
 @export var max_copies := 160
 @export var show_edges := false      ## wireframe of the room box (gives the trick away)
 @export var haze_style := 2           ## 0 flat, 1 shimmer, 2 clears up close, 3 opaque
-@export var haze_opacity := 0.85
+@export var haze_opacity := 0.97
 @export var haze_inset := 0.02        ## pull sheets into the room so they don't z-fight the next copy's faces
 @export var plate_size := 1.4
 @export var plate_color := Color(0.85, 0.2, 0.25)
@@ -24,6 +24,7 @@ signal wrapped(mirrored: bool)
 @export var goal_reach := 1.2
 @export var xray_time := 2.5          ## seconds the goal flickers through walls (level start / X)
 @export var xray_fade_speed := 4.0   ## x-ray on/off blend per second
+@export var xray_start_delay := 0.6  ## level start: normal view this long before the x-ray kicks in
 @export var crate_size := 1.0
 @export var crate_color := Color(0.85, 0.55, 0.25)
 @export var crate_push_speed := 3.0
@@ -61,6 +62,8 @@ var _plate_vis: Array = []   # [up MultiMeshInstance3D, pressed MultiMeshInstanc
 var _doors: Array = []
 var _door_vis: Array[MultiMeshInstance3D] = []
 var _door_closed: Array[bool] = []
+var _far_vis: Array[Node3D] = []   # room + haze meshes of every copy except home (index 0)
+var _home_only := false
 var _door_shape_start := 0   # door shapes come after the box shapes in every body
 
 
@@ -78,6 +81,8 @@ func load_level(lv: Dictionary) -> void:
 	_plate_vis.clear()
 	_door_vis.clear()
 	_door_closed.clear()
+	_far_vis.clear()
+	_home_only = false
 	level = lv
 	_plates = lv.get("plates", [])
 	_doors = lv.get("doors", [])
@@ -100,18 +105,22 @@ func load_level(lv: Dictionary) -> void:
 		mi.mesh = mesh
 		mi.transform = g
 		_visual_root.add_child(mi)
+		if g != copies[0]:
+			_far_vis.append(mi)
 	# One haze sheet mesh per copy (separate instances so transparency sorts per room).
 	_haze_mat = ShaderMaterial.new()
 	_haze_mat.shader = preload("res://scripts/haze.gdshader")
 	_haze_mat.set_shader_parameter("opacity", haze_opacity)
 	set_haze(haze_style)
 	var haze := _build_haze_mesh()
-	for g in copies:
+	for g in (copies if lv.get("haze", true) else []):  # level key "haze": false = clear openings
 		var hi := MeshInstance3D.new()
 		hi.mesh = haze
 		hi.material_override = _haze_mat
 		hi.transform = g
 		_visual_root.add_child(hi)
+		if g != copies[0]:
+			_far_vis.append(hi)
 
 	# Collision only for the home room and its direct neighbours (faces, edges, corners).
 	_collision_root = Node3D.new()
@@ -313,6 +322,18 @@ func _door_blocked(d: Array, player: Vector3) -> bool:
 
 
 ## A MultiMesh with one instance per room copy, under the visual root.
+## Intro zoom-out: draw only the home room (copy 0), so the pulled-back camera sees no neighbours.
+func set_home_only(on: bool) -> void:
+	_home_only = on
+	for n in _far_vis:
+		n.visible = not on
+	for c in _visual_root.get_children():
+		if c is MultiMeshInstance3D:
+			var mm := (c as MultiMeshInstance3D).multimesh
+			var per := maxi(mm.instance_count / copies.size(), 1)
+			mm.visible_instance_count = per if on else -1
+
+
 func _copies_mmi(mesh: Mesh) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -378,7 +399,7 @@ func _update_crate_visuals() -> void:
 	for i in _crates.size():
 		var t := Transform3D(Basis.IDENTITY, _crate_pos[i])
 		for k in n:
-			_crate_mm.set_instance_transform(i * n + k, copies[k] * t)
+			_crate_mm.set_instance_transform(k * _crates.size() + i, copies[k] * t)  # home copies first
 
 
 func down() -> Vector3:
@@ -487,6 +508,7 @@ var _solid_mat: ShaderMaterial
 var _xray: Node3D
 var _xray_mat: StandardMaterial3D
 var _xray_left := 0.0
+var _xray_wait := 0.0
 var _xray_amt := 0.0
 
 
@@ -508,7 +530,8 @@ func _build_xray() -> void:
 		mi.material_override = _xray_mat if _xray.get_child_count() == 0 else _halo_mat()
 		_xray.add_child(mi)
 	_visual_root.add_child(_xray)
-	xray()
+	_xray_amt = 0.0
+	xray(xray_start_delay)
 
 
 func _halo_mat() -> StandardMaterial3D:
@@ -517,15 +540,19 @@ func _halo_mat() -> StandardMaterial3D:
 	return m
 
 
-func xray() -> void:
+func xray(delay := 0.0) -> void:
+	_xray_wait = delay
 	_xray_left = xray_time
 
 
 func _process(delta: float) -> void:
 	if _xray == null or not is_instance_valid(_xray):
 		return
-	_xray_left = maxf(_xray_left - delta, 0.0)
-	var on := _xray_left > 0.0 or (InputMap.has_action("xray") and Input.is_action_pressed("xray"))
+	if _xray_wait > 0.0:
+		_xray_wait -= minf(delta, 0.05)  # load hitch frames would skip the delay
+	else:
+		_xray_left = maxf(_xray_left - delta, 0.0)
+	var on := (_xray_wait <= 0.0 and _xray_left > 0.0) or (InputMap.has_action("xray") and Input.is_action_pressed("xray"))
 	_xray_amt = move_toward(_xray_amt, 1.0 if on else 0.0, xray_fade_speed * delta)
 	_xray.visible = _xray_amt > 0.0
 	_solid_mat.set_shader_parameter("xray", _xray_amt)

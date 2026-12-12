@@ -24,7 +24,9 @@ const GLASS_C := Color(0.6, 0.85, 1.0, 0.22)  # alpha < 1 = drawn as glass, stil
 static func all() -> Array[Dictionary]:
 	return [
 		crates_intro(),
+		echo(),
 		pressure_plate(),
+		send_the_crate(),
 		through_the_wall(),
 		half_turn_drop(),
 		quarter_turn_drop(),
@@ -36,16 +38,43 @@ static func all() -> Array[Dictionary]:
 
 # --- Level drafts -------------------------------------------------------------------------------
 
-## Push the crate to the ledge, climb.
+## Discovery: no haze, a plain wall splits the room. Crate and you on the +z side, ledge + goal on
+## the other. Push the crate out the +z doorway and follow it: you're on the far side of the wall,
+## and the crate is already there.
 static func crates_intro() -> Dictionary:
-	var lv := make("Crates", ["shift", "shift", "shift"])
+	var lv := make("Other side", ["shift", "shift", "shift"])
 	var boxes := full_floor()
-	boxes.append_array(shell(lv, [doorway(0, 0.0)]))  # a portal pair to wander through
-	boxes.append([Vector3(0, -3.6, -6), Vector3(6, 1.8, 3), LEDGE_C])
+	boxes.append_array(shell(lv, [doorway(2, 0.0)]))
+	boxes.append([Vector3(0, 0, 0), Vector3(15, 9, 0.5), WALL_C])            # wall across z = 0
+	boxes.append([Vector3(0, -3.6, -1.5), Vector3(6, 1.8, 2.5), LEDGE_C])    # ledge against it
 	lv["boxes"] = boxes
-	lv["spawn"] = Vector3(0, -3.5, 5)
-	lv["goal"] = Vector3(0, -1.6, -6)
-	lv["crates"] = [Vector3(3, -4, -1)]
+	lv["haze"] = false
+	lv["spawn"] = Vector3(0, -3.5, 1.5)
+	lv["spawn_yaw"] = 0.0  # facing the dividing wall, so the x-ray shows the goal right behind it; doorway is behind you
+	lv["goal"] = Vector3(0, -1.6, -1.5)
+	lv["crates"] = [Vector3(0, -4, 4)]
+	return lv
+
+
+## Discovery: one plate, one door, and glass windows in line with it (no haze). Stand on the plate
+## and every door down the line opens at once: it's all the same door. Then the crate holds it.
+static func echo() -> Dictionary:
+	var lv := make("Echo", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, [doorway(0, 0.0)]))
+	boxes.append([Vector3(7.75, -3, 0), Vector3(0.5, 3, 2), GLASS_C])        # glass in both window holes
+	boxes.append([Vector3(-7.75, -3, 0), Vector3(0.5, 3, 2), GLASS_C])
+	boxes.append([Vector3(2, 0, -4.5), Vector3(0.5, 9, 7), WALL_C])          # wall across x = 2...
+	boxes.append([Vector3(2, 0, 4.5), Vector3(0.5, 9, 7), WALL_C])
+	boxes.append([Vector3(2, 1.5, 0), Vector3(0.5, 6, 2), WALL_C])           # ...lintel over the door
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["doors"] = [[Vector3(2, -3, 0), Vector3(0.5, 3, 2), "a"]]
+	lv["plates"] = [[Vector3(-2, -4.5, 0), "a"]]
+	lv["crates"] = [Vector3(-4, -4, 4)]
+	lv["spawn"] = Vector3(-5, -3.5, 0)
+	lv["spawn_yaw"] = -90.0  # facing +x: plate, door, and the windows beyond
+	lv["goal"] = Vector3(5, -3.5, 0)
 	return lv
 
 
@@ -67,6 +96,30 @@ static func pressure_plate() -> Dictionary:
 	lv["spawn"] = Vector3(-4, -3.5, 5)
 	lv["spawn_yaw"] = -90.0  # facing the glass: plate and door on the other side
 	lv["goal"] = Vector3(4, -3.5, -6)
+	return lv
+
+
+## Push the crate into the floor hole: the half-turn floor drops it down a sealed glass shaft
+## onto the plate. The plate opens the door to the goal room, which is behind you at the start.
+static func send_the_crate() -> Dictionary:
+	var lv := make("Send the crate", ["shift", "half", "shift"])
+	var boxes := floor_with_hole(Vector2(4, -4))
+	boxes.append_array(shell(lv, [], [Rect2(-5, 3, 2, 2)]))  # sky only over the shaft
+	for w: Array in [  # glass shaft round (-4, 4), 2x2 inside: the crate lands centred on the plate
+		[Vector3(-5.25, 0, 4), Vector3(0.5, 9, 3)], [Vector3(-2.75, 0, 4), Vector3(0.5, 9, 3)],
+		[Vector3(-4, 0, 2.75), Vector3(2, 9, 0.5)], [Vector3(-4, 0, 5.25), Vector3(2, 9, 0.5)],
+	]:
+		boxes.append([w[0], w[1], GLASS_C])
+	boxes.append([Vector3(3, 0, 5.25), Vector3(0.5, 9, 4.5), WALL_C])        # goal room: x = 3 wall
+	boxes.append([Vector3(3.875, 0, 3), Vector3(1.25, 9, 0.5), WALL_C])      # z = 3 wall, door at x 4.5..6.5
+	boxes.append([Vector3(7, 0, 3), Vector3(1, 9, 0.5), WALL_C])
+	boxes.append([Vector3(5.5, 1.5, 3), Vector3(2, 6, 0.5), WALL_C])         # lintel
+	lv["boxes"] = boxes
+	lv["doors"] = [[Vector3(5.5, -3, 3), Vector3(2, 3, 0.5), "a"]]
+	lv["plates"] = [[Vector3(-4, -4.5, 4), "a"]]
+	lv["crates"] = [Vector3(4, -4, -1)]
+	lv["spawn"] = Vector3(4, -3.5, 1.5)
+	lv["goal"] = Vector3(5.5, -3.5, 6)
 	return lv
 
 
@@ -212,9 +265,11 @@ static func shell(lv: Dictionary, portals: Array, sky: Array = []) -> Array:
 
 ## Portal in the +axis wall (axis 0 = x, 2 = z), standing on the floor, centred at `along`.
 static func doorway(axis: int, along: float, width := 2.0, height := 3.0) -> Array:
+	# Cut from the room's bottom (-5), not the floor top (-4.5): a 0.5 wall strip left under the
+	# opening has its top flush with the floor and z-fights it.
 	if axis == 0:  # u = y, v = z
-		return [0, Rect2(Vector2(-4.5, along - width / 2.0), Vector2(height, width))]
-	return [2, Rect2(Vector2(along - width / 2.0, -4.5), Vector2(width, height))]  # u = x, v = y
+		return [0, Rect2(Vector2(-5.0, along - width / 2.0), Vector2(height + 0.5, width))]
+	return [2, Rect2(Vector2(along - width / 2.0, -5.0), Vector2(width, height + 0.5))]  # u = x, v = y
 
 
 static func _subtract(pieces: Array, cut: Rect2) -> Array:

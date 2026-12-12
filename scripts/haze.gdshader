@@ -8,7 +8,7 @@ uniform int style = 1;
 uniform vec3 haze_color : source_color = vec3(0.45, 0.5, 0.8);
 uniform float opacity = 0.85;
 uniform float near_clear = 1.5;  // style 2: most see-through at this distance...
-uniform float far_opaque = 7.0;  // ...and back to full haze at this one
+uniform float far_opaque = 4.0;  // ...and back to full haze at this one
 uniform float near_alpha = 0.3;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -38,7 +38,7 @@ void fragment() {
 	if (style >= 1) {
 		float n = fbm(UV * 2.0 + vec2(TIME * 0.15, -TIME * 0.1) + fbm(UV * 1.5 - TIME * 0.05));
 		c = mix(haze_color * 0.55, haze_color * 1.5, n);
-		a = clamp(opacity + (n - 0.5) * 0.35, 0.0, 1.0);
+		a = clamp(opacity + (n - 0.5) * 0.15, 0.0, 1.0);
 	}
 	if (style == 2) {
 		a *= mix(near_alpha, 1.0, smoothstep(near_clear, far_opaque, length(VERTEX)));
