@@ -26,6 +26,8 @@ signal wrapped(mirrored: bool)
 @export var xray_fade_speed := 4.0   ## x-ray on/off blend per second
 @export var xray_start_delay := 0.6  ## level start: normal view this long before the x-ray kicks in
 @export var mover_solid_below := 0.15  ## movers are solid only at or below this world speed (see WorldClock)
+@export var rod_thickness := 0.15
+@export var rod_color := Color(0.75, 0.75, 0.85)
 @export var crate_size := 1.0
 @export var crate_color := Color(0.85, 0.55, 0.25)
 @export var crate_push_speed := 3.0
@@ -57,7 +59,12 @@ var _crate_mm: MultiMesh
 
 ## Movers: [centre, size, travel, period, colour]. They shuttle to centre + travel and back on the
 ## WorldClock. Like crates, one physics body sits at the copy nearest the player.
+## Pendulums: [pivot, platform size, rod length, period, colour, swing degrees]. They swing along x,
+## platform always level, and are otherwise movers: they follow the plain movers in _movers.
 var _movers: Array = []
+var _first_pendulum := 0
+var _rod_vis: Array[MultiMesh] = []
+var _hole_mat: ShaderMaterial
 var _mover_bodies: Array[StaticBody3D] = []
 var _mover_vis: Array[MultiMesh] = []
 var _mover_phase: Array[float] = []
@@ -85,6 +92,7 @@ func load_level(lv: Dictionary) -> void:
 	_mover_bodies.clear()
 	_mover_vis.clear()
 	_mover_phase.clear()
+	_rod_vis.clear()
 	_crate_pos.clear()
 	_crate_vel.clear()
 	_crate_push.clear()
@@ -97,7 +105,8 @@ func load_level(lv: Dictionary) -> void:
 	level = lv
 	_plates = lv.get("plates", [])
 	_doors = lv.get("doors", [])
-	_movers = lv.get("movers", [])
+	_movers = lv.get("movers", []) + lv.get("pendulums", [])
+	_first_pendulum = lv.get("movers", []).size()
 	room_size = lv["room"]
 	half = room_size / 2.0
 	gens.clear()
@@ -185,6 +194,20 @@ func load_level(lv: Dictionary) -> void:
 		_mover_bodies.append(mbody)
 		_mover_vis.append(_copies_mmi(_box_mesh(Vector3.ZERO, m[1], m[4])).multimesh)
 		_mover_phase.append(0.0)
+	for m: Array in lv.get("pendulums", []):
+		# One rod down each side, so the rider can see ahead.
+		var rod := Vector3(rod_thickness, m[2], rod_thickness)
+		var side: float = (m[1].z - rod_thickness) / 2.0
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for z in [-side, side]:
+			_add_box(st, Vector3(0, -m[2] / 2.0, z), rod, rod_color)
+		st.set_material(_solid_mat)
+		_rod_vis.append(_copies_mmi(st.commit()).multimesh)
+	_hole_mat = ShaderMaterial.new()
+	_hole_mat.shader = preload("res://scripts/black_hole.gdshader")
+	for h: Array in lv.get("black_holes", []):
+		_build_black_hole(h[0], h[1], h[2])
 
 	var crate_list: Array = lv.get("crates", [])
 	_crate_mm = MultiMesh.new()
@@ -255,7 +278,44 @@ func push_crate(collider: Object, dir: Vector3) -> void:
 	_crate_push[i] = d * crate_push_speed
 
 
+## Black hole on the floor of a pit: a swirling disc filling `area` (x, z) and a black dome.
+## A dome, not a ball: anything below the room would show up at its top.
+## Only the looks: the level's "kill_y" is what kills.
+func _build_black_hole(centre: Vector3, radius: float, area: Vector2) -> void:
+	var disc := PlaneMesh.new()
+	disc.size = area
+	var ball := SphereMesh.new()
+	ball.radius = radius
+	ball.height = radius
+	ball.is_hemisphere = true
+	_hole_mat.set_shader_parameter("horizon", radius)
+	for mesh: PrimitiveMesh in [disc, ball]:
+		mesh.material = _hole_mat
+		var mm := _copies_mmi(mesh).multimesh
+		for k in copies.size():
+			mm.set_instance_transform(k, copies[k] * Transform3D(Basis.IDENTITY, centre))
+
+
+## True once a room-local point has fallen past the level's "kill_y".
+func is_deadly(p: Vector3) -> bool:
+	return to_local_room(p).y < float(level.get("kill_y", -INF))
+
+
+## Put the room back where it was at level start, so room-local and scene coords match again.
+func go_home() -> void:
+	W = Transform3D.IDENTITY
+	_apply_w()
+
+
+## Pendulum angle from straight down, in radians. Starts at the -x end.
+func _swing_angle(i: int) -> float:
+	return -deg_to_rad(_movers[i][5]) * cos(_mover_phase[i] * TAU)
+
+
 func _mover_pos(i: int) -> Vector3:
+	if i >= _first_pendulum:
+		var a := _swing_angle(i)
+		return _movers[i][0] + Vector3(sin(a), -cos(a), 0) * float(_movers[i][2])
 	return _movers[i][0] + _movers[i][2] * (0.5 - 0.5 * cos(_mover_phase[i] * TAU))
 
 
@@ -271,6 +331,10 @@ func _update_movers(delta: float) -> void:
 		(_mover_bodies[i].get_child(0) as CollisionShape3D).set_deferred("disabled", WorldClock.time_scale > mover_solid_below)
 		for k in copies.size():
 			_mover_vis[i].set_instance_transform(k, copies[k] * Transform3D(Basis.IDENTITY, p))
+		if i >= _first_pendulum:
+			var rod := Transform3D(Basis(Vector3.BACK, _swing_angle(i)), _movers[i][0])
+			for k in copies.size():
+				_rod_vis[i - _first_pendulum].set_instance_transform(k, copies[k] * rod)
 
 
 func _place_mover(i: int) -> Transform3D:
@@ -605,6 +669,8 @@ func xray(delay := 0.0) -> void:
 
 
 func _process(delta: float) -> void:
+	if _hole_mat:
+		_hole_mat.set_shader_parameter("now", WorldClock.now)
 	if _xray == null or not is_instance_valid(_xray):
 		return
 	if _xray_wait > 0.0:

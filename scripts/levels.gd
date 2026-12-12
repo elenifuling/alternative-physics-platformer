@@ -12,6 +12,10 @@ extends RefCounted
 ## "ftl": true lets the player run (Shift). 3 s of unbroken running slows the world for 5 s.
 ## "movers" are platforms on world time: [centre, size, travel, period, colour]. The period is in
 ## world seconds (FTL runs at 5%, so 0.15 is a 3 s round trip). Only solid during FTL.
+## "pendulums" swing a level platform along x, also on world time: [pivot, platform size,
+## rod length, period, colour, swing degrees]. Solid only during FTL, like movers.
+## "black_holes" are drawn on a pit floor: [centre, radius, (x, z) size of the pit].
+## Below "kill_y" (room-local) the player dies and goes back to the spawn.
 ## Jump clears ~1.2, so a 1.8 ledge needs a crate.
 
 const ROOM := Vector3(16, 10, 16)
@@ -37,6 +41,7 @@ static func all() -> Array[Dictionary]:
 		mirror_lane(),
 		gravity_shelf(),
 		light_speed(),
+		pendulum(),
 		sandbox(),
 	]
 
@@ -219,6 +224,35 @@ static func light_speed() -> Dictionary:
 	return lv
 
 
+## A pit splits the room, too wide to jump, with a black hole at the bottom. The pendulum over it is
+## too fast to touch. Run the lane behind the glass (it wraps in z) until FTL, then ride across.
+## The wall on the x seam stops you walking round the torus to the far side, and the low gate makes
+## leaping the pit at full running speed very hard (not impossible).
+static func pendulum() -> Dictionary:
+	var lv := make("Event horizon", ["shift", "shift", "shift"], Vector3(26, 12, 16))
+	lv["boxes"] = [
+		[Vector3(0, 5.75, 0), Vector3(26, 0.5, 16), CEIL_C],
+		[Vector3(0, -5.75, 0), Vector3(12, 0.5, 16), FLOOR_C],               # pit floor
+		[Vector3(-9.5, -3.5, 0), Vector3(7, 5, 16), FLOOR_C],                # near side, top y = -1
+		[Vector3(9.5, -3.5, 0), Vector3(7, 5, 16), FLOOR_C],                 # far side
+		[Vector3(-12.75, 2.25, 0), Vector3(0.5, 6.5, 16), WALL_C],           # x seam
+		[Vector3(12.75, 2.25, 0), Vector3(0.5, 6.5, 16), WALL_C],
+		[Vector3(-6.15, 2.25, -4.75), Vector3(0.3, 6.5, 6.5), GLASS_C],      # glass along the pit...
+		[Vector3(-6.15, 2.25, 4.75), Vector3(0.3, 6.5, 6.5), GLASS_C],
+		[Vector3(-6.15, 3.35, 0), Vector3(0.3, 4.3, 3), GLASS_C],            # ...and over the gate
+		[Vector3(0, 3.95, 0), Vector3(0.6, 3.1, 3.2), WALL_C],               # pendulum mount
+	]
+	lv["haze"] = false
+	lv["ftl"] = true
+	lv["pendulums"] = [[Vector3(0, 2.4, 0), Vector3(3, 0.4, 3), 5.74, 0.18, MOVER_C, 50.0]]
+	lv["black_holes"] = [[Vector3(0, -5.45, 0), 1.3, Vector2(12, 16)]]
+	lv["kill_y"] = -3.9
+	lv["spawn"] = Vector3(-11.5, -0.1, 0)
+	lv["spawn_yaw"] = -90.0  # facing the gate, the pendulum and the goal beyond
+	lv["goal"] = Vector3(10, -0.2, 0)
+	return lv
+
+
 ## Old test room with a couple of crates to mess around with.
 static func sandbox() -> Dictionary:
 	var lv := make("Sandbox", ["shift", "shift", "shift"])
@@ -346,13 +380,13 @@ static func pen(c: Vector2, tall := false) -> Array:
 	]
 
 
-static func make(level_name: String, kinds: Array) -> Dictionary:
+static func make(level_name: String, kinds: Array, room := ROOM) -> Dictionary:
 	var g: Array[Transform3D] = []
 	for a in 3:
-		g.append(glue(a, ROOM, kinds[a]))
+		g.append(glue(a, room, kinds[a]))
 	return {
 		"name": level_name,
-		"room": ROOM,
+		"room": room,
 		"glue": g,
 		"boxes": test_room(),
 		"spawn": Vector3(5, -3.5, -5),
