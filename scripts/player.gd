@@ -15,6 +15,19 @@ extends CharacterBody3D
 @export var intro_ease_time := 0.7  ## seconds to zoom out, and again to zoom back
 @export var intro_wall_gap := 0.4   ## pull-back stops this far short of a wall behind you
 
+@export_group("FTL")
+@export var run_speed := 8.0         ## running speed when a charge starts...
+@export var max_run_speed := 30.0    ## ...and just before FTL
+@export var ftl_run_speed := 12.0    ## running speed during FTL: lower, so landings are easier
+@export var run_acceleration := 45.0 ## how fast the speed eases towards those
+@export var min_charge_speed := 5.0  ## slower than this (e.g. into a wall) breaks the charge
+@export var ftl_fov := 100.0
+
+const FtlDrive = preload("res://scripts/ftl_drive.gd")
+
+var ftl_enabled := false  # level key "ftl": running (Shift) only works on those levels
+var drive := FtlDrive.new()
+var _speed := 0.0
 var space  # GluedSpace, set by main
 var _head: Node3D
 var _pitch := 0.0
@@ -38,11 +51,14 @@ func _ready() -> void:
 	cam.current = true
 	_head.add_child(cam)
 	_cam = cam
+	add_child(drive)
 
 
 func reset(pos: Vector3) -> void:
 	global_transform = Transform3D(Basis.IDENTITY, pos)
 	velocity = Vector3.ZERO
+	_speed = move_speed
+	drive.reset()
 	_pitch = 0.0
 	_head.rotation = Vector3.ZERO
 	if _intro:
@@ -114,12 +130,33 @@ func _physics_process(delta: float) -> void:
 	dir -= up * dir.dot(up)
 	if dir.length() > 1.0:
 		dir = dir.normalized()
-	velocity = dir * move_speed + up * v_up
+	var running := ftl_enabled and Input.is_action_pressed("run") and not input.is_zero_approx()
+	_speed = move_toward(_speed, _target_speed(running), run_acceleration * delta) if ftl_enabled else move_speed
+	velocity = dir * _speed + up * v_up
 	move_and_slide()
+	if ftl_enabled:
+		var planar := velocity - up * velocity.dot(up)
+		drive.tick(delta, running and planar.length() >= min_charge_speed)
+		_update_fov(delta)
 	for c in get_slide_collision_count():
 		var col := get_slide_collision(c)
 		space.push_crate(col.get_collider(), -col.get_normal())
 	space.check_wrap(self)
+
+
+func _target_speed(running: bool) -> float:
+	if not running:
+		return move_speed
+	if drive.state == FtlDrive.State.ACTIVE:
+		return ftl_run_speed
+	return lerpf(run_speed, max_run_speed, drive.charge)
+
+
+func _update_fov(delta: float) -> void:
+	if _intro and _intro.is_running():
+		return  # the intro drives the camera
+	var amount := 1.0 if drive.state == FtlDrive.State.ACTIVE else drive.charge
+	_cam.fov = lerpf(_cam.fov, lerpf(75.0, ftl_fov, amount), 1.0 - exp(-8.0 * delta))
 
 
 func _align_to(up: Vector3, delta: float) -> void:
