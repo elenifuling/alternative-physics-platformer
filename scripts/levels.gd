@@ -50,7 +50,7 @@ static func crates_intro() -> Dictionary:
 	lv["boxes"] = boxes
 	lv["haze"] = false
 	lv["spawn"] = Vector3(0, -3.5, 1.5)
-	lv["spawn_yaw"] = 180.0  # facing the doorway; the next "room" with the goal is visible through it
+	lv["spawn_yaw"] = 0.0  # facing the dividing wall, so the x-ray shows the goal right behind it; doorway is behind you
 	lv["goal"] = Vector3(0, -1.6, -1.5)
 	lv["crates"] = [Vector3(0, -4, 4)]
 	return lv
