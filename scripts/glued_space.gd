@@ -25,6 +25,7 @@ signal wrapped(mirrored: bool)
 @export var xray_time := 2.5          ## seconds the goal flickers through walls (level start / X)
 @export var xray_fade_speed := 4.0   ## x-ray on/off blend per second
 @export var xray_start_delay := 0.6  ## level start: normal view this long before the x-ray kicks in
+@export var mover_solid_below := 0.15  ## movers are solid only at or below this world speed (see WorldClock)
 @export var crate_size := 1.0
 @export var crate_color := Color(0.85, 0.55, 0.25)
 @export var crate_push_speed := 3.0
@@ -54,6 +55,13 @@ var _crate_push: Array[Vector3] = []
 var _crate_frame: Array[Transform3D] = []   # crate's copy frame -> scene, as last placed
 var _crate_mm: MultiMesh
 
+## Movers: [centre, size, travel, period, colour]. They shuttle to centre + travel and back on the
+## WorldClock. Like crates, one physics body sits at the copy nearest the player.
+var _movers: Array = []
+var _mover_bodies: Array[StaticBody3D] = []
+var _mover_vis: Array[MultiMesh] = []
+var _mover_phase: Array[float] = []
+
 ## Plates: [floor-top centre, id]. Doors: [centre, size, id], solid while no plate with its id is held.
 const HAZE_NAMES := ["flat", "shimmer", "clears up close", "opaque"]
 var _haze_mat: ShaderMaterial
@@ -74,6 +82,9 @@ func load_level(lv: Dictionary) -> void:
 	_body_copy.clear()
 	_solid_centres.clear()
 	_crates.clear()
+	_mover_bodies.clear()
+	_mover_vis.clear()
+	_mover_phase.clear()
 	_crate_pos.clear()
 	_crate_vel.clear()
 	_crate_push.clear()
@@ -86,6 +97,7 @@ func load_level(lv: Dictionary) -> void:
 	level = lv
 	_plates = lv.get("plates", [])
 	_doors = lv.get("doors", [])
+	_movers = lv.get("movers", [])
 	room_size = lv["room"]
 	half = room_size / 2.0
 	gens.clear()
@@ -162,6 +174,18 @@ func load_level(lv: Dictionary) -> void:
 		down.visible = false
 		_plate_vis.append([up, down])
 
+	for m: Array in _movers:
+		var mbody := StaticBody3D.new()
+		var mshape := BoxShape3D.new()
+		mshape.size = m[1]
+		var mcs := CollisionShape3D.new()
+		mcs.shape = mshape
+		mbody.add_child(mcs)
+		_collision_root.add_child(mbody)
+		_mover_bodies.append(mbody)
+		_mover_vis.append(_copies_mmi(_box_mesh(Vector3.ZERO, m[1], m[4])).multimesh)
+		_mover_phase.append(0.0)
+
 	var crate_list: Array = lv.get("crates", [])
 	_crate_mm = MultiMesh.new()
 	_crate_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -231,7 +255,35 @@ func push_crate(collider: Object, dir: Vector3) -> void:
 	_crate_push[i] = d * crate_push_speed
 
 
+func _mover_pos(i: int) -> Vector3:
+	return _movers[i][0] + _movers[i][2] * (0.5 - 0.5 * cos(_mover_phase[i] * TAU))
+
+
+func _update_movers(delta: float) -> void:
+	for i in _movers.size():
+		var before := _mover_pos(i)
+		_mover_phase[i] = fposmod(_mover_phase[i] + WorldClock.scaled(delta) / float(_movers[i][3]), 1.0)
+		var p := _mover_pos(i)
+		var m := _place_mover(i)
+		# The body is placed, not moved, so a wrap never looks like motion. This carries riders.
+		_mover_bodies[i].constant_linear_velocity = m.basis * (p - before) / delta
+		# Too fast to touch: the player passes through instead of being launched.
+		(_mover_bodies[i].get_child(0) as CollisionShape3D).set_deferred("disabled", WorldClock.time_scale > mover_solid_below)
+		for k in copies.size():
+			_mover_vis[i].set_instance_transform(k, copies[k] * Transform3D(Basis.IDENTITY, p))
+
+
+func _place_mover(i: int) -> Transform3D:
+	var p := _mover_pos(i)
+	var m: Transform3D = W * copies[_nearest_copy(p)]
+	# A mirrored box is still a box: cancel the reflection, physics can't take it.
+	var b := m.basis * Basis.from_scale(Vector3(-1, 1, 1)) if m.basis.determinant() < 0.0 else m.basis
+	_mover_bodies[i].global_transform = Transform3D(b, m * p)
+	return m
+
+
 func _physics_process(delta: float) -> void:
+	_update_movers(delta)
 	for i in _crates.size():
 		_place_crate(i)
 		var m := _crate_frame[i]
@@ -331,7 +383,7 @@ func set_home_only(on: bool) -> void:
 		if c is MultiMeshInstance3D:
 			var mm := (c as MultiMeshInstance3D).multimesh
 			var per := maxi(mm.instance_count / copies.size(), 1)
-			mm.visible_instance_count = per if on else -1
+			mm.visible_instance_count = mini(per, mm.instance_count) if on else -1
 
 
 func _copies_mmi(mesh: Mesh) -> MultiMeshInstance3D:
@@ -381,6 +433,13 @@ func _build_haze_mesh() -> ArrayMesh:
 ## Put the crate's body at the copy of its room-local position nearest the player.
 func _place_crate(i: int) -> void:
 	var p := _crate_pos[i]
+	var m: Transform3D = W * copies[_nearest_copy(p)]
+	_crate_frame[i] = m
+	_crates[i].global_transform = Transform3D(Basis.IDENTITY, m * p)  # a cube: rotation doesn't matter
+
+
+## Which copy of room-local point p is closest to the player.
+func _nearest_copy(p: Vector3) -> int:
 	var target := to_local_room(focus.global_position) if focus else Vector3.ZERO
 	var best := 0
 	var best_d := INF
@@ -389,9 +448,7 @@ func _place_crate(i: int) -> void:
 		if d < best_d:
 			best_d = d
 			best = k
-	var m: Transform3D = W * copies[best]
-	_crate_frame[i] = m
-	_crates[i].global_transform = Transform3D(Basis.IDENTITY, m * p)  # a cube: rotation doesn't matter
+	return best
 
 
 func _update_crate_visuals() -> void:
@@ -435,6 +492,8 @@ func _apply_w() -> void:
 			(shapes[j] as Node3D).position = Vector3(-c.x, c.y, c.z) if mirrored else c
 	for i in _crates.size():
 		_place_crate(i)
+	for i in _movers.size():
+		_place_mover(i)
 
 
 func _enumerate_copies() -> Array[Transform3D]:

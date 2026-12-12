@@ -3,6 +3,8 @@ extends Node3D
 ## Debug: run with `-- --level=N --shot=/abs/path.png` to save a screenshot and quit.
 
 const Levels = preload("res://scripts/levels.gd")
+const Afterimages = preload("res://scripts/afterimages.gd")
+const FtlHud = preload("res://scenes/ftl_hud.tscn")
 
 @export var start_level := 0
 @export var background := Color(0.06, 0.07, 0.11)
@@ -14,6 +16,8 @@ const Levels = preload("res://scripts/levels.gd")
 var level_index := 0
 var _levels: Array[Dictionary]
 var _hud: Label
+var _ftl_hud: CanvasLayer
+var _afterimages: Node3D
 
 
 func _ready() -> void:
@@ -26,6 +30,13 @@ func _ready() -> void:
 	add_child(layer)
 	player.space = space
 	space.focus = player
+	_afterimages = Afterimages.new()
+	_afterimages.player = player
+	_afterimages.space = space
+	add_child(_afterimages)
+	_ftl_hud = FtlHud.instantiate()
+	_ftl_hud.drive = player.drive
+	add_child(_ftl_hud)
 	_levels = Levels.all()
 	var args := _user_args()
 	load_level(int(args.get("level", start_level)))
@@ -37,7 +48,10 @@ func load_level(i: int) -> void:
 	level_index = posmod(i, _levels.size())
 	var lv := _levels[level_index]
 	space.load_level(lv)
+	player.ftl_enabled = lv.get("ftl", false)
 	player.reset(lv["spawn"])
+	_afterimages.reset(player.ftl_enabled)
+	_ftl_hud.visible = player.ftl_enabled
 	player.look(deg_to_rad(lv.get("spawn_yaw", 0.0)), 0.0)
 	player.play_intro(space.xray_start_delay, space.xray_time)
 
@@ -64,6 +78,7 @@ func _setup_input() -> void:
 		"forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN],
 		"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE], "restart": [KEY_R], "next_level": [KEY_N], "xray": [KEY_X],
+		"run": [KEY_SHIFT],
 	}
 	for action: String in keys:
 		if InputMap.has_action(action):

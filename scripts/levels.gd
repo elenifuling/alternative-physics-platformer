@@ -9,6 +9,9 @@ extends RefCounted
 ## The -i face uses the inverse automatically.
 ## "boxes" are solid, axis-aligned: [centre, size, colour].
 ## "crates" are pushable 1x1x1 cubes: list of centres (floor top is y = -4.5, so a crate on it is y = -4).
+## "ftl": true lets the player run (Shift). 3 s of unbroken running slows the world for 5 s.
+## "movers" are platforms on world time: [centre, size, travel, period, colour]. The period is in
+## world seconds (FTL runs at 5%, so 0.15 is a 3 s round trip). Only solid during FTL.
 ## Jump clears ~1.2, so a 1.8 ledge needs a crate.
 
 const ROOM := Vector3(16, 10, 16)
@@ -17,6 +20,7 @@ const ROOM := Vector3(16, 10, 16)
 const FLOOR_C := Color(0.35, 0.4, 0.5)
 const WALL_C := Color(0.55, 0.55, 0.65)
 const LEDGE_C := Color(0.8, 0.5, 0.9)
+const MOVER_C := Color(1.0, 0.45, 0.2)
 const CEIL_C := Color(0.3, 0.32, 0.42)
 const GLASS_C := Color(0.6, 0.85, 1.0, 0.22)  # alpha < 1 = drawn as glass, still solid
 
@@ -32,6 +36,7 @@ static func all() -> Array[Dictionary]:
 		quarter_turn_drop(),
 		mirror_lane(),
 		gravity_shelf(),
+		light_speed(),
 		sandbox(),
 	]
 
@@ -196,6 +201,21 @@ static func gravity_shelf() -> Dictionary:
 	lv["spawn"] = Vector3(0, -3.5, -1)
 	lv["goal"] = Vector3(-5.5, 3.6, -6)
 	lv["crates"] = [Vector3(3, -4, -1)]
+	return lv
+
+
+## The platform up to the goal is a blur. Run down the open lane, round and round the torus, until
+## you hit FTL: the world slows down enough to ride it.
+static func light_speed() -> Dictionary:
+	var lv := make("Light speed", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append([Vector3(-5, -2, -4), Vector3(4, 5, 4), WALL_C])            # tower, top y = 0.5
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["ftl"] = true
+	lv["movers"] = [[Vector3(0, -4.3, -0.45), Vector3(3, 0.4, 3), Vector3(-5, 4.6, 0), 0.15, MOVER_C]]
+	lv["spawn"] = Vector3(5, -3.5, 6)
+	lv["goal"] = Vector3(-5, 1.5, -4.5)
 	return lv
 
 
