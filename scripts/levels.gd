@@ -17,6 +17,7 @@ const ROOM := Vector3(16, 10, 16)
 const FLOOR_C := Color(0.35, 0.4, 0.5)
 const WALL_C := Color(0.55, 0.55, 0.65)
 const LEDGE_C := Color(0.8, 0.5, 0.9)
+const CEIL_C := Color(0.3, 0.32, 0.42)
 
 
 static func all() -> Array[Dictionary]:
@@ -83,7 +84,7 @@ static func through_the_wall() -> Dictionary:
 static func half_turn_drop() -> Dictionary:
 	var lv := make("Half-turn drop", ["shift", "half", "shift"])
 	var boxes := floor_with_hole(Vector2(4, -4))
-	boxes.append_array(shell(lv, []))
+	boxes.append_array(shell(lv, [], [Rect2(-6.5, 1.5, 5, 5)]))  # open over the tower
 	boxes.append_array(pen(Vector2(-4, 4), true))
 	lv["boxes"] = boxes
 	lv["doors"] = [[Vector3(4, -4.75, -4), Vector3(2, 0.5, 2), "a"]]
@@ -149,10 +150,17 @@ static func sandbox() -> Dictionary:
 ## Solid outer walls on the x and z faces (0.5 thick, floor to ceiling), with walk-through portals.
 ## Each portal is [axis, Rect2] on the +axis face in (u, v) = (axis+1, axis+2) coords; the matching
 ## hole on the -axis face is found through the gluing, so mirrors/turns line up automatically.
-static func shell(lv: Dictionary, portals: Array) -> Array:
+## Also a solid ceiling, except over `sky` (Rect2s in x, z) where things should fall in from above.
+static func shell(lv: Dictionary, portals: Array, sky: Array = []) -> Array:
 	var out := []
 	var room: Vector3 = lv["room"]
 	var half := room / 2.0
+	var ceil_pieces := [Rect2(-half.x, -half.z, room.x, room.z)]
+	for r: Rect2 in sky:
+		ceil_pieces = _subtract(ceil_pieces, r)
+	for p: Rect2 in ceil_pieces:
+		var cc := p.get_center()
+		out.append([Vector3(cc.x, half.y - 0.25, cc.y), Vector3(p.size.x, 0.5, p.size.y), CEIL_C])
 	for a: int in [0, 2]:
 		var u := (a + 1) % 3
 		var v := (a + 2) % 3

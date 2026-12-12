@@ -10,8 +10,9 @@ signal wrapped(mirrored: bool)
 @export var copy_radius := 1.6        ## draw copies whose centre is within this many room diagonals
 @export var max_copies := 160
 @export var show_edges := false      ## wireframe of the room box (gives the trick away)
-@export var haze_style := 1           ## 0 flat, 1 shimmer, 2 clears up close, 3 opaque; H cycles
+@export var haze_style := 2           ## 0 flat, 1 shimmer, 2 clears up close, 3 opaque; H cycles
 @export var haze_opacity := 0.85
+@export var haze_inset := 0.02        ## pull sheets into the room so they don't z-fight the next copy's faces
 @export var plate_size := 1.4
 @export var plate_color := Color(0.85, 0.2, 0.25)
 @export var plate_on_color := Color(0.3, 0.9, 0.4)
@@ -349,7 +350,7 @@ func _build_haze_mesh() -> ArrayMesh:
 		for su in [-1.0, 1.0]:
 			for sv in [-1.0, 1.0]:
 				var p := Vector3.ZERO
-				p[a] = half[a]
+				p[a] = half[a] - haze_inset
 				p[u] = su * half[u]
 				p[v] = sv * half[v]
 				corners.append(p)
