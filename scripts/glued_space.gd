@@ -467,8 +467,8 @@ func _build_room_mesh() -> ArrayMesh:
 	gst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var any_glass := false
 	for b: Array in level["boxes"]:
-		if (b[2] as Color).a < 1.0:
-			_add_box(gst, b[0], b[1], b[2])
+		if (b[2] as Color).a < 1.0:  # drawn 1 cm smaller per side so it never shares a plane (z-fighting)
+			_add_box(gst, b[0], b[1] - Vector3.ONE * 0.02, b[2])
 			any_glass = true
 	if any_glass:
 		var gmat := StandardMaterial3D.new()

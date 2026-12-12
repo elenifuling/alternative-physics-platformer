@@ -49,20 +49,24 @@ static func crates_intro() -> Dictionary:
 	return lv
 
 
-## Hold the plate with the crate to keep the door open.
+## Glass splits the room: crate (and you) on the west side, plate + door on the east. Push the
+## crate out through the west portal; it comes back in from the east, then onto the plate.
 static func pressure_plate() -> Dictionary:
 	var lv := make("Pressure plate", ["shift", "shift", "shift"])
 	var boxes := full_floor()
-	boxes.append_array(shell(lv, [doorway(0, 0.0)]))
-	boxes.append([Vector3(-4.25, 0.25, -4), Vector3(6.5, 9.5, 0.5), WALL_C])  # wall across z = -4...
-	boxes.append([Vector3(4.25, 0.25, -4), Vector3(6.5, 9.5, 0.5), WALL_C])
-	boxes.append([Vector3(0, 1.75, -4), Vector3(2, 6.5, 0.5), WALL_C])       # ...lintel over the door
+	boxes.append_array(shell(lv, [doorway(0, 2.0)]))
+	boxes.append([Vector3(-2.25, 0.25, -4), Vector3(10.5, 9.5, 0.5), WALL_C])  # wall across z = -4...
+	boxes.append([Vector3(6.25, 0.25, -4), Vector3(2.5, 9.5, 0.5), WALL_C])
+	boxes.append([Vector3(4, 1.75, -4), Vector3(2, 6.5, 0.5), WALL_C])         # ...lintel over the door
+	boxes.append([Vector3(0, -2.5, 1.875), Vector3(0.5, 4, 11.25), GLASS_C])   # glass divider along x = 0
+	boxes.append([Vector3(0, 2, 1.875), Vector3(0.5, 5, 11.25), WALL_C])       # wall above it
 	lv["boxes"] = boxes
-	lv["doors"] = [[Vector3(0, -3, -4), Vector3(2, 3, 0.5), "a"]]
+	lv["doors"] = [[Vector3(4, -3, -4), Vector3(2, 3, 0.5), "a"]]
 	lv["plates"] = [[Vector3(4, -4.5, 2), "a"]]
-	lv["crates"] = [Vector3(-3, -4, 2)]
-	lv["spawn"] = Vector3(0, -3.5, 5)
-	lv["goal"] = Vector3(0, -3.5, -6)
+	lv["crates"] = [Vector3(-4, -4, 2)]
+	lv["spawn"] = Vector3(-4, -3.5, 5)
+	lv["spawn_yaw"] = -90.0  # facing the glass: plate and door on the other side
+	lv["goal"] = Vector3(4, -3.5, -6)
 	return lv
 
 
