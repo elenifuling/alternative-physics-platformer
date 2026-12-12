@@ -11,7 +11,7 @@ signal wrapped(mirrored: bool)
 @export var max_copies := 160
 @export var show_edges := false      ## wireframe of the room box (gives the trick away)
 @export var haze_style := 2           ## 0 flat, 1 shimmer, 2 clears up close, 3 opaque
-@export var haze_opacity := 0.85
+@export var haze_opacity := 0.97
 @export var haze_inset := 0.02        ## pull sheets into the room so they don't z-fight the next copy's faces
 @export var plate_size := 1.4
 @export var plate_color := Color(0.85, 0.2, 0.25)
