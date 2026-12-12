@@ -34,6 +34,8 @@ const CENTRE := 0.9  ## body centre above the floor
 @export var follow_distance := 2.2  ## critters stop this close to the player
 @export var turn_speed := 8.0       ## radians per second
 @export var gravity := 20.0
+@export var die_time := 0.45       ## seconds a monster takes to fall apart
+@export var beam_reach := 0.8      ## a reverse-gun beam this close to the middle of a monster hits it
 
 class Creature:
 	var post: Vector3
@@ -53,8 +55,11 @@ class Creature:
 	var seen := 0.0                # 0 to 1: how far it has turned
 	var pop := 1.0                 # 0 to 1: the critter's bounce as it appears
 	var moving := false
+	var dying := -1.0              # 0 to 1 once the reverse gun hits it, then it is gone
 	var body: CharacterBody3D
 	var mesh: MultiMesh
+	var view: MultiMeshInstance3D
+	var silhouette: MeshInstance3D  # x-ray view, only for the copy nearest the player
 	var material: ShaderMaterial
 
 var player  # set by main
@@ -63,6 +68,11 @@ var creatures: Array[Creature] = []
 var _monster_mesh: ArrayMesh = CreatureMesh.monster()
 var _critter_mesh: ArrayMesh = CreatureMesh.critter()
 var _time := 0.0
+var _silhouette := ShaderMaterial.new()
+
+
+func _ready() -> void:
+	_silhouette.shader = preload("res://scripts/silhouette.gdshader")
 
 
 ## Call after the space has loaded a level, and again when the player respawns.
@@ -103,18 +113,27 @@ func _build(c: Creature) -> void:
 	c.mesh.transform_format = MultiMesh.TRANSFORM_3D
 	c.mesh.mesh = _monster_mesh
 	c.mesh.instance_count = space.copies.size()
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = c.mesh
-	mmi.material_override = c.material
-	mmi.custom_aabb = HUGE_AABB
-	add_child(mmi)
+	c.view = MultiMeshInstance3D.new()
+	c.view.multimesh = c.mesh
+	c.view.material_override = c.material
+	c.view.custom_aabb = HUGE_AABB
+	add_child(c.view)
+	c.silhouette = MeshInstance3D.new()
+	c.silhouette.mesh = _monster_mesh
+	c.silhouette.material_override = _silhouette
+	add_child(c.silhouette)
 
 
 func _physics_process(delta: float) -> void:
 	if creatures.is_empty() or player.in_intro():
 		return
 	_time += WorldClock.scaled(delta)
-	for c in creatures:
+	for c: Creature in creatures.duplicate():
+		if c.dying >= 0.0:
+			c.dying += delta / die_time
+			if c.dying >= 1.0:
+				_remove(c)
+			continue
 		var too_fast := c.speed * WorldClock.time_scale > max_look_speed
 		var watched := not c.is_critter and not too_fast and _seen_from_two_sides(c)
 		if not c.is_critter:
@@ -133,7 +152,25 @@ func _physics_process(delta: float) -> void:
 			space.critters.append(c.pos)
 
 
+## A reverse-gun beam passes through this room-local point. Critters are safe.
+func strike(p: Vector3) -> void:
+	for c in creatures:
+		if c.is_critter or c.dying >= 0.0:
+			continue
+		var gap := nearest_image(c.pos, p) - p
+		if Vector2(gap.x, gap.z).length() < beam_reach and absf(gap.y) < CENTRE + 0.3:
+			c.dying = 0.0
+
+
+func _remove(c: Creature) -> void:
+	c.body.queue_free()
+	c.view.queue_free()
+	c.silhouette.queue_free()
+	creatures.erase(c)
+
+
 func _process(_delta: float) -> void:
+	_silhouette.set_shader_parameter("amount", space.xray_amount())
 	_draw_creatures()
 
 
@@ -143,7 +180,7 @@ func _goal_for(c: Creature, to_player: Vector3, watched: bool, delta: float) -> 
 	if c.is_critter:
 		var plate: Vector3 = space.nearest_plate(c.pos)
 		if plate.is_finite():
-			var to_plate := _nearest_image(plate, c.pos) - c.pos
+			var to_plate := nearest_image(plate, c.pos) - c.pos
 			return to_plate if Vector2(to_plate.x, to_plate.z).length() > 0.3 else Vector3.ZERO
 		return to_player if distance > follow_distance else Vector3.ZERO
 	if watched:
@@ -160,12 +197,12 @@ func _goal_for(c: Creature, to_player: Vector3, watched: bool, delta: float) -> 
 	if c.chasing:
 		return to_player
 	if not c.patrol.is_empty():
-		var leg := _nearest_image(c.patrol[c.next_stop], c.pos) - c.pos
+		var leg := nearest_image(c.patrol[c.next_stop], c.pos) - c.pos
 		if Vector2(leg.x, leg.z).length() < 0.4:
 			c.next_stop = (c.next_stop + 1) % c.patrol.size()
-			leg = _nearest_image(c.patrol[c.next_stop], c.pos) - c.pos
+			leg = nearest_image(c.patrol[c.next_stop], c.pos) - c.pos
 		return leg
-	var home := _nearest_image(c.post, c.pos) - c.pos
+	var home := nearest_image(c.post, c.pos) - c.pos
 	return home if Vector2(home.x, home.z).length() > 0.3 else Vector3.ZERO
 
 
@@ -214,6 +251,7 @@ func _turn(c: Creature) -> void:
 	c.seen = 0.0
 	c.pop = 0.0
 	c.mesh.mesh = _critter_mesh
+	c.silhouette.mesh = _critter_mesh
 
 
 ## True if two copies on screen show sides of the creature at least min_view_angle apart.
@@ -239,11 +277,11 @@ func _seen_from_two_sides(c: Creature) -> bool:
 
 
 func _nearest_player(from: Vector3) -> Vector3:
-	return _nearest_image(space.to_local_room(player.global_position), from)
+	return nearest_image(space.to_local_room(player.global_position), from)
 
 
 ## The copy of room-local point p that is closest to `from`.
-func _nearest_image(p: Vector3, from: Vector3) -> Vector3:
+func nearest_image(p: Vector3, from: Vector3) -> Vector3:
 	var best := p
 	for g: Transform3D in space.copies:
 		var q := g * p
@@ -266,7 +304,11 @@ func _draw_creatures() -> void:
 			size = Vector3(2.0 - bounce, bounce, 2.0 - bounce) * minf(c.pop * 3.0 + 0.2, 1.0)
 		elif c.moving:
 			basis_local = basis_local * Basis(Vector3.BACK, sin(_time * 9.0) * 0.09)
+		if c.dying >= 0.0:  # stretched thin, then gone
+			size = Vector3(1.0 - c.dying, 1.0 + c.dying * 1.5, 1.0 - c.dying).max(Vector3.ONE * 0.01)
 		var local := Transform3D(basis_local * Basis.from_scale(size), c.pos + Vector3.UP * (lift - CENTRE))
 		for k in space.copies.size():
 			c.mesh.set_instance_transform(k, space.copies[k] * local)
-		c.material.set_shader_parameter("turning", c.seen)
+		c.silhouette.visible = space.xray_amount() > 0.0
+		c.silhouette.transform = space.copies[space._nearest_copy(c.pos)] * local
+		c.material.set_shader_parameter("turning", 1.0 if c.dying >= 0.0 else c.seen)

@@ -8,6 +8,11 @@ render_mode unshaded, cull_disabled;
 uniform float xray = 0.0;
 uniform vec3 goal_pos;                 // world space, set by glued_space.gd
 uniform float goal_radius = 2.0;       // area around the goal kept solid + highlighted
+uniform float lens = 0.0;              // 0 to 1: hole in one wall, towards what the reverse gun aims at
+uniform vec3 lens_pos;                 // world space
+uniform vec3 lens_min;                 // that wall, world space
+uniform vec3 lens_max;
+uniform float lens_radius = 4.5;
 uniform float eye_radius = 0.4;        // cone radius at the eye...
 uniform vec3 tint : source_color = vec3(0.35, 0.5, 0.75);
 uniform vec3 edge_color : source_color = vec3(0.55, 0.9, 1.0);
@@ -20,6 +25,16 @@ void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+// 1 inside the cone from the eye to `target`, leaving out a ball of `keep_radius` around it.
+float sight_cone(vec3 p, vec3 cam, vec3 target, float end_radius, float keep_radius) {
+	vec3 ab = target - cam;
+	float t_raw = dot(p - cam, ab) / dot(ab, ab);
+	float t = clamp(t_raw, 0.0, 1.0);
+	float r = mix(eye_radius, end_radius, t);      // widens towards the target
+	float keep = 1.0 - smoothstep(keep_radius - 0.05, keep_radius, distance(p, target));
+	return (1.0 - smoothstep(r, r + 0.3, distance(p, cam + ab * t))) * (1.0 - keep) * step(t_raw, 1.0);
+}
+
 void fragment() {
 	vec3 base = COLOR.rgb;
 	if (xray <= 0.001) {
@@ -30,11 +45,11 @@ void fragment() {
 
 		float near_goal = 1.0 - smoothstep(goal_radius - 0.05, goal_radius, distance(world_pos, goal_pos));
 		vec3 cam = CAMERA_POSITION_WORLD;
-		vec3 ab = goal_pos - cam;
-		float t_raw = dot(world_pos - cam, ab) / dot(ab, ab);
-		float t = clamp(t_raw, 0.0, 1.0);
-		float r = mix(eye_radius, goal_radius, t);      // ...widening to the goal area
-		float in_sight = (1.0 - smoothstep(r, r + 0.3, distance(world_pos, cam + ab * t))) * (1.0 - near_goal) * step(t_raw, 1.0);  // only between eye and goal
+		float in_sight = sight_cone(world_pos, cam, goal_pos, goal_radius, goal_radius);
+		bool in_wall = all(greaterThan(world_pos, lens_min - 0.02)) && all(lessThan(world_pos, lens_max + 0.02));
+		if (lens > 0.0 && in_wall) {
+			in_sight = max(in_sight, lens * sight_cone(world_pos, cam, lens_pos, lens_radius, 0.3));
+		}
 
 		if (in_sight * xray > 0.5 && edge < 0.5) {
 			discard;  // in the way: see-through, outline only

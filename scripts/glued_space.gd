@@ -539,13 +539,72 @@ func can_see(from: Vector3, to: Vector3, ignore: CollisionObject3D) -> bool:
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if hit.is_empty():
 			return true
-		var shape: int = hit["shape"]
-		var is_glass: bool = hit["collider"] is StaticBody3D and hit["collider"] in _bodies and shape < _door_shape_start \
-				and (level["boxes"][shape][2] as Color).a < 1.0
-		if not is_glass:
+		if not _is_glass(hit):
 			return false
 		query.from = hit["position"] + step
 	return false
+
+
+## The surface a shot from `from` along `dir` lands on: {position, normal, through, miss} in scene coords.
+## `miss` means there is no surface within `reach`; position is then the end of the ray. Glass is skipped; with `through`, so is the first thing that isn't glass, and the result's
+## "wall" is the scene-space box that was skipped.
+func aim_ray(from: Vector3, dir: Vector3, reach: float, through: bool, ignore: CollisionObject3D) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * reach, 0xFFFFFFFF, [ignore.get_rid()])
+	var skipped := not through
+	var wall := AABB()
+	for _i in 24:
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			break
+		query.from = hit["position"] + dir * 0.01
+		if _is_glass(hit):
+			continue
+		if not skipped:
+			skipped = true
+			wall = _solid_bounds(hit)
+			continue
+		# A surface buried in the solid we are passing through (touching walls) doesn't count.
+		if in_solid(hit["position"] - dir * 0.1):
+			wall = wall.merge(_solid_bounds(hit))
+			continue
+		return {"position": hit["position"], "normal": hit["normal"], "through": through, "wall": wall, "miss": false}
+	return {"position": from + dir * reach, "normal": -dir, "through": through, "wall": wall, "miss": true}
+
+
+## Every solid box right now, room-local: level boxes (glass too) and closed doors.
+func solids() -> Array[AABB]:
+	var out: Array[AABB] = []
+	for b: Array in level["boxes"]:
+		out.append(AABB(b[0] - b[1] / 2.0, b[1]))
+	for j in _doors.size():
+		if _door_closed[j]:
+			out.append(AABB(_doors[j][0] - _doors[j][1] / 2.0, _doors[j][1]))
+	return out
+
+
+## Scene-space box of whatever a ray hit. Gluings only turn rooms by quarter turns, so it stays a box.
+func _solid_bounds(hit: Dictionary) -> AABB:
+	var shape: int = hit["shape"]
+	var body := _bodies.find(hit["collider"]) if hit["collider"] is StaticBody3D else -1
+	if body < 0:
+		return AABB(hit["position"], Vector3.ZERO).grow(crate_size)  # a crate or a moving platform
+	var box: Array = level["boxes"][shape] if shape < _door_shape_start else _doors[shape - _door_shape_start]
+	return W * copies[_body_copy[body]] * AABB(box[0] - box[1] / 2.0, box[1])
+
+
+func in_solid(scene_point: Vector3) -> bool:
+	var p := to_local_room(scene_point)
+	p = wrap_local(p) * p
+	for box in solids():
+		if box.has_point(p):
+			return true
+	return false
+
+
+func _is_glass(hit: Dictionary) -> bool:
+	var shape: int = hit["shape"]
+	return hit["collider"] is StaticBody3D and hit["collider"] in _bodies and shape < _door_shape_start \
+			and (level["boxes"][shape][2] as Color).a < 1.0
 
 
 ## Which copy of room-local point p is closest to the player.
@@ -707,6 +766,18 @@ func _halo_mat() -> StandardMaterial3D:
 	var m := _xray_mat.duplicate() as StandardMaterial3D
 	m.render_priority = 9
 	return m
+
+
+func xray_amount() -> float:
+	return _xray_amt
+
+
+## Let the x-ray also open a hole in `wall` (scene space) towards `target`: the reverse gun's aim.
+func set_lens(target: Vector3, wall: AABB, amount: float) -> void:
+	_solid_mat.set_shader_parameter("lens_pos", target)
+	_solid_mat.set_shader_parameter("lens_min", wall.position)
+	_solid_mat.set_shader_parameter("lens_max", wall.end)
+	_solid_mat.set_shader_parameter("lens", amount)
 
 
 func xray(delay := 0.0) -> void:
