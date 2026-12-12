@@ -18,6 +18,7 @@ const FLOOR_C := Color(0.35, 0.4, 0.5)
 const WALL_C := Color(0.55, 0.55, 0.65)
 const LEDGE_C := Color(0.8, 0.5, 0.9)
 const CEIL_C := Color(0.3, 0.32, 0.42)
+const GLASS_C := Color(0.6, 0.85, 1.0, 0.22)  # alpha < 1 = drawn as glass, still solid
 
 
 static func all() -> Array[Dictionary]:
@@ -65,17 +66,20 @@ static func pressure_plate() -> Dictionary:
 	return lv
 
 
-## A solid wall splits the room in two. The only way across is the portal in the z wall.
+## A glass wall splits the room: you see the goal but can't reach it. You start facing it;
+## crate and portal are behind you.
 static func through_the_wall() -> Dictionary:
 	var lv := make("Through the wall", ["shift", "shift", "shift"])
 	var boxes := full_floor()
 	boxes.append_array(shell(lv, [doorway(2, 0.0)]))
-	boxes.append([Vector3(0, 0.25, 0), Vector3(15, 9.5, 0.5), WALL_C])
+	boxes.append([Vector3(0, -2.5, 0), Vector3(15, 4, 0.5), GLASS_C])       # glass, floor to y = -0.5
+	boxes.append([Vector3(0, 2.25, 0), Vector3(15, 5.5, 0.5), WALL_C])      # wall above it
 	boxes.append([Vector3(0, -3.6, 1.5), Vector3(4, 1.8, 2.5), LEDGE_C])
 	lv["boxes"] = boxes
-	lv["spawn"] = Vector3(0, -3.5, -1)
+	lv["spawn"] = Vector3(0, -3.5, -2)
+	lv["spawn_yaw"] = 180.0
 	lv["goal"] = Vector3(0, -1.6, 1.2)
-	lv["crates"] = [Vector3(0, -4, -3)]
+	lv["crates"] = [Vector3(3, -4, -4)]
 	return lv
 
 
@@ -90,6 +94,7 @@ static func half_turn_drop() -> Dictionary:
 	lv["doors"] = [[Vector3(4, -4.75, -4), Vector3(2, 0.5, 2), "a"]]
 	lv["plates"] = [[Vector3(-4, -4.5, -4), "a"]]
 	lv["spawn"] = Vector3(0, -3.5, 2.5)
+	lv["spawn_yaw"] = 110.0  # facing the sealed tower; trapdoor and plate are behind you
 	lv["goal"] = Vector3(-6, -1.6, 4)
 	lv["crates"] = [Vector3(4, -4, 0), Vector3(-4, -4, -1)]
 	return lv
