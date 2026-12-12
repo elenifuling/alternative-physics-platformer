@@ -540,7 +540,7 @@ func can_see(from: Vector3, to: Vector3, ignore: CollisionObject3D) -> bool:
 		if hit.is_empty():
 			return true
 		var shape: int = hit["shape"]
-		var is_glass: bool = hit["collider"] in _bodies and shape < _door_shape_start \
+		var is_glass: bool = hit["collider"] is StaticBody3D and hit["collider"] in _bodies and shape < _door_shape_start \
 				and (level["boxes"][shape][2] as Color).a < 1.0
 		if not is_glass:
 			return false
