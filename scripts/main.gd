@@ -5,6 +5,7 @@ extends Node3D
 const Levels = preload("res://scripts/levels.gd")
 const Afterimages = preload("res://scripts/afterimages.gd")
 const Monsters = preload("res://scripts/monsters.gd")
+const ReverseGun = preload("res://scripts/reverse_gun.gd")
 const FtlHud = preload("res://scenes/ftl_hud.tscn")
 
 @export var start_level := 0
@@ -22,6 +23,7 @@ var _ftl_hud: CanvasLayer
 var _afterimages: Node3D
 var _death_fade: ColorRect
 var _monsters: Node3D
+var _gun: Node3D
 
 
 func _ready() -> void:
@@ -48,6 +50,11 @@ func _ready() -> void:
 	_monsters.space = space
 	_monsters.caught_player.connect(_die)
 	add_child(_monsters)
+	_gun = ReverseGun.new()
+	_gun.player = player
+	_gun.space = space
+	_gun.monsters = _monsters
+	add_child(_gun)
 	_ftl_hud = FtlHud.instantiate()
 	_ftl_hud.drive = player.drive
 	add_child(_ftl_hud)
@@ -74,6 +81,7 @@ func _spawn_player() -> void:
 	# Seeing yourself from behind is the hint for how to deal with monsters.
 	_afterimages.reset(player.ftl_enabled or lv.has("monsters"))
 	_monsters.reset(lv.get("monsters", []))
+	_gun.reset(lv.get("gun", false))
 	player.look(deg_to_rad(lv.get("spawn_yaw", 0.0)), 0.0)
 
 
@@ -96,6 +104,8 @@ func _process(_delta: float) -> void:
 	_hud.text = "%d/%d  %s%s\nWASD move · Space jump · X (hold) x-ray · R restart · N next · click: capture mouse · Esc: release" % [
 		level_index + 1, _levels.size(), _levels[level_index]["name"],
 		"   [world mirrored]" if space.is_mirrored() else ""]
+	if _gun.enabled:
+		_hud.text += "\nClick to fire · hold X and click to fire at what's behind the wall"
 
 
 func _unhandled_input(event: InputEvent) -> void:

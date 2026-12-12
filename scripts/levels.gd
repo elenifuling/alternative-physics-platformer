@@ -19,6 +19,7 @@ extends RefCounted
 ## "monsters" is a list of floor positions, or [position, speed, patrol positions]. They chase and kill, until you see one from two sides
 ## at once (two of its copies on screen, see monsters.gd): then it becomes a critter.
 ## That only works below 6 m/s, so a faster one needs FTL first. Critters go and sit on plates.
+## "gun": true gives the player the reverse maglev gun (see reverse_gun.gd).
 ## Jump clears ~1.2, so a 1.8 ledge needs a crate.
 
 const ROOM := Vector3(16, 10, 16)
@@ -47,6 +48,7 @@ static func all() -> Array[Dictionary]:
 		pendulum(),
 		both_sides(),
 		slow_motion(),
+		reverse_shot(),
 		sandbox(),
 	]
 
@@ -294,6 +296,21 @@ static func slow_motion() -> Dictionary:
 		[Vector3(3, -4.5, -3), Vector3(3, -4.5, 3), Vector3(-3, -4.5, 3), Vector3(-3, -4.5, -3)]]]
 	lv["spawn"] = Vector3(7.5, -3.5, 7)
 	lv["goal"] = Vector3(0, -3.5, -0.4)
+	return lv
+
+
+## The reverse gun. A monster too fast to outrun waits behind the wall, on the way to the goal. X-ray
+## the wall and shoot the far side of the room: the beam comes back round the corner, through it.
+static func reverse_shot() -> Dictionary:
+	var lv := make("Reverse shot", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, []))
+	boxes.append([Vector3(2.25, 0, 0), Vector3(10.5, 9, 0.5), WALL_C])       # gap on the left only
+	lv["boxes"] = boxes
+	lv["gun"] = true
+	lv["monsters"] = [[Vector3(1, -4.5, -2.3), 9.0]]
+	lv["spawn"] = Vector3(4, -3.5, 5)
+	lv["goal"] = Vector3(5.5, -3.5, -5.5)
 	return lv
 
 
