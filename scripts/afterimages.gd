@@ -1,5 +1,5 @@
 extends Node3D
-## FTL levels only: draws the player in the neighbouring room copies, and leaves frozen afterimages
+## FTL and monster levels only: draws the player in the neighbouring room copies, and leaves frozen afterimages
 ## of them behind during FTL.
 ## Afterimages age on the WorldClock, so they hang almost still during FTL and dissolve when normal
 ## time comes back. Everything here is in room-local coords; this node just follows the space's W.

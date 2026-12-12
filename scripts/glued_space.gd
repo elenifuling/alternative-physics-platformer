@@ -502,6 +502,40 @@ func _place_crate(i: int) -> void:
 	_crates[i].global_transform = Transform3D(Basis.IDENTITY, m * p)  # a cube: rotation doesn't matter
 
 
+## The gluing that brings a room-local point that left the box back inside it.
+func wrap_local(p: Vector3) -> Transform3D:
+	var total := Transform3D.IDENTITY
+	for _i in 6:
+		var axis := -1
+		for a in 3:
+			if absf(p[a]) > half[a]:
+				axis = a
+				break
+		if axis < 0:
+			break
+		var g := gens[2 * axis] if p[axis] > 0.0 else gens[2 * axis + 1]
+		p = g * p
+		total = g * total
+	return total
+
+
+## Line of sight between two scene points. Glass is see-through; walls, doors and crates are not.
+func can_see(from: Vector3, to: Vector3, ignore: CollisionObject3D) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF, [ignore.get_rid()])
+	var step := from.direction_to(to) * 0.01
+	for _i in 12:
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			return true
+		var shape: int = hit["shape"]
+		var is_glass: bool = hit["collider"] in _bodies and shape < _door_shape_start \
+				and (level["boxes"][shape][2] as Color).a < 1.0
+		if not is_glass:
+			return false
+		query.from = hit["position"] + step
+	return false
+
+
 ## Which copy of room-local point p is closest to the player.
 func _nearest_copy(p: Vector3) -> int:
 	var target := to_local_room(focus.global_position) if focus else Vector3.ZERO

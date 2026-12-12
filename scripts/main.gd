@@ -4,6 +4,7 @@ extends Node3D
 
 const Levels = preload("res://scripts/levels.gd")
 const Afterimages = preload("res://scripts/afterimages.gd")
+const Monsters = preload("res://scripts/monsters.gd")
 const FtlHud = preload("res://scenes/ftl_hud.tscn")
 
 @export var start_level := 0
@@ -20,6 +21,7 @@ var _hud: Label
 var _ftl_hud: CanvasLayer
 var _afterimages: Node3D
 var _death_fade: ColorRect
+var _monsters: Node3D
 
 
 func _ready() -> void:
@@ -41,6 +43,11 @@ func _ready() -> void:
 	_afterimages.player = player
 	_afterimages.space = space
 	add_child(_afterimages)
+	_monsters = Monsters.new()
+	_monsters.player = player
+	_monsters.space = space
+	_monsters.caught_player.connect(_die)
+	add_child(_monsters)
 	_ftl_hud = FtlHud.instantiate()
 	_ftl_hud.drive = player.drive
 	add_child(_ftl_hud)
@@ -64,7 +71,9 @@ func load_level(i: int) -> void:
 func _spawn_player() -> void:
 	var lv := _levels[level_index]
 	player.reset(lv["spawn"])
-	_afterimages.reset(player.ftl_enabled)
+	# Seeing yourself from behind is the hint for how to deal with monsters.
+	_afterimages.reset(player.ftl_enabled or lv.has("monsters"))
+	_monsters.reset(lv.get("monsters", []))
 	player.look(deg_to_rad(lv.get("spawn_yaw", 0.0)), 0.0)
 
 

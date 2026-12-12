@@ -16,6 +16,8 @@ extends RefCounted
 ## rod length, period, colour, swing degrees]. Solid only during FTL, like movers.
 ## "black_holes" are drawn on a pit floor: [centre, radius, (x, z) size of the pit].
 ## Below "kill_y" (room-local) the player dies and goes back to the spawn.
+## "monsters" is a list of floor positions. They chase and kill, until you see one from two sides
+## at once (two of its copies on screen, see monsters.gd): then it becomes a critter.
 ## Jump clears ~1.2, so a 1.8 ledge needs a crate.
 
 const ROOM := Vector3(16, 10, 16)
@@ -42,6 +44,7 @@ static func all() -> Array[Dictionary]:
 		gravity_shelf(),
 		light_speed(),
 		pendulum(),
+		both_sides(),
 		sandbox(),
 	]
 
@@ -250,6 +253,23 @@ static func pendulum() -> Dictionary:
 	lv["spawn"] = Vector3(-11.5, -0.1, 0)
 	lv["spawn_yaw"] = -90.0  # facing the gate, the pendulum and the goal beyond
 	lv["goal"] = Vector3(10, -0.2, 0)
+	return lv
+
+
+## A monster guards the dead end with the goal. Stand halfway between it and its copy next door and
+## you see its left and right side at once: it turns into a critter. Or lure it out, then beat it
+## back to the goal by going round the torus.
+static func both_sides() -> Dictionary:
+	var lv := make("Both sides", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append([Vector3(0, -2.5, -7.25), Vector3(5, 4, 0.5), WALL_C])      # dead end, open to +z
+	boxes.append([Vector3(-2.25, -2.5, -5.25), Vector3(0.5, 4, 3.5), WALL_C])
+	boxes.append([Vector3(2.25, -2.5, -5.25), Vector3(0.5, 4, 3.5), WALL_C])
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["monsters"] = [Vector3(0, -4.5, -3)]
+	lv["spawn"] = Vector3(0, -3.5, 5)
+	lv["goal"] = Vector3(0, -3.5, -6)
 	return lv
 
 
