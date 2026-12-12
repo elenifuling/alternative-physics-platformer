@@ -1,5 +1,6 @@
 extends Node3D
-## Monsters, from the level key "monsters": a list of floor positions (room-local).
+## Monsters, from the level key "monsters": a list of floor positions (room-local), or of
+## [position, speed, patrol], where patrol is an optional list of floor positions to circle through.
 ## A monster guards its post, chases the player when it sees them nearby, and kills on touch.
 ## See it from two sides at once and it turns into a harmless critter that follows you around.
 ##
@@ -8,7 +9,9 @@ extends Node3D
 ## apart. Works for any gluing, including mirrored and rotated ones.
 ##
 ## Positions are room-local, like crates; this node follows the space's W.
-## Monsters move on the WorldClock. Being looked at works in real time.
+## Monsters move on the WorldClock. Being looked at works in real time, but a monster that is moving
+## too fast can't be pinned down by looking: slow the world first (FTL).
+## Critters love pressure plates: if the level has any, they go and sit on one.
 
 signal caught_player
 
@@ -19,7 +22,9 @@ const CENTRE := 0.9  ## body centre above the floor
 @export var min_view_angle := 75.0  ## degrees between the two views
 @export var view_distance := 24.0   ## further copies are lost in the fog and don't count
 @export var turn_time := 1.2        ## seconds both views must be held
-@export var monster_speed := 5.2    ## just under walking speed
+@export var monster_speed := 5.2    ## default: just under walking speed
+@export var max_look_speed := 6.0   ## looking only works on monsters slower than this
+@export var patrol_notice := 3.5    ## notice_distance for monsters on patrol
 @export var critter_speed := 5.0
 @export var notice_distance := 6.5  ## chases a player it can see within this range...
 @export var lose_distance := 9.0    ## ...until they get this far away...
@@ -32,6 +37,9 @@ const CENTRE := 0.9  ## body centre above the floor
 
 class Creature:
 	var post: Vector3
+	var speed: float
+	var patrol: Array[Vector3] = []
+	var next_stop := 0
 	var pos: Vector3
 	var facing := Vector3.BACK     # room-local, horizontal
 	var mirrored := false          # crossed a mirror gluing an odd number of times
@@ -58,14 +66,19 @@ var _time := 0.0
 
 
 ## Call after the space has loaded a level, and again when the player respawns.
-func reset(posts: Array) -> void:
+func reset(entries: Array) -> void:
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
 	creatures.clear()
-	for post: Vector3 in posts:
+	space.critters.clear()
+	for entry: Variant in entries:
+		var info: Array = entry if entry is Array else [entry]
 		var c := Creature.new()
-		c.post = post + Vector3.UP * CENTRE
+		c.post = info[0] + Vector3.UP * CENTRE
+		c.speed = info[1] if info.size() > 1 else monster_speed
+		for stop: Vector3 in (info[2] if info.size() > 2 else []):
+			c.patrol.append(stop + Vector3.UP * CENTRE)
 		c.pos = c.post
 		_build(c)
 		creatures.append(c)
@@ -102,7 +115,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_time += WorldClock.scaled(delta)
 	for c in creatures:
-		var watched := not c.is_critter and _seen_from_two_sides(c)
+		var too_fast := c.speed * WorldClock.time_scale > max_look_speed
+		var watched := not c.is_critter and not too_fast and _seen_from_two_sides(c)
 		if not c.is_critter:
 			c.seen = move_toward(c.seen, 1.0 if watched else 0.0, delta / turn_time)
 			if c.seen >= 1.0:
@@ -113,6 +127,10 @@ func _physics_process(delta: float) -> void:
 		if not c.is_critter and not watched and to_player.length() < catch_distance:
 			caught_player.emit()  # this resets every creature
 			return
+	space.critters.clear()
+	for c in creatures:
+		if c.is_critter:
+			space.critters.append(c.pos)
 
 
 func _process(_delta: float) -> void:
@@ -123,6 +141,10 @@ func _process(_delta: float) -> void:
 func _goal_for(c: Creature, to_player: Vector3, watched: bool, delta: float) -> Vector3:
 	var distance := to_player.length()
 	if c.is_critter:
+		var plate: Vector3 = space.nearest_plate(c.pos)
+		if plate.is_finite():
+			var to_plate := _nearest_image(plate, c.pos) - c.pos
+			return to_plate if Vector2(to_plate.x, to_plate.z).length() > 0.3 else Vector3.ZERO
 		return to_player if distance > follow_distance else Vector3.ZERO
 	if watched:
 		return Vector3.ZERO  # pinned
@@ -132,11 +154,17 @@ func _goal_for(c: Creature, to_player: Vector3, watched: bool, delta: float) -> 
 		if c.chasing:
 			c.chasing = c.unseen < lose_time
 		else:
-			c.chasing = sees and distance < notice_distance
+			c.chasing = sees and distance < (notice_distance if c.patrol.is_empty() else patrol_notice)
 	else:
 		c.chasing = false
 	if c.chasing:
 		return to_player
+	if not c.patrol.is_empty():
+		var leg := _nearest_image(c.patrol[c.next_stop], c.pos) - c.pos
+		if Vector2(leg.x, leg.z).length() < 0.4:
+			c.next_stop = (c.next_stop + 1) % c.patrol.size()
+			leg = _nearest_image(c.patrol[c.next_stop], c.pos) - c.pos
+		return leg
 	var home := _nearest_image(c.post, c.pos) - c.pos
 	return home if Vector2(home.x, home.z).length() > 0.3 else Vector3.ZERO
 
@@ -158,7 +186,7 @@ func _move(c: Creature, goal: Vector3, delta: float) -> void:
 		var angle := c.facing.signed_angle_to(want, Vector3.UP)
 		var step := turn_speed * WorldClock.scaled(delta)
 		c.facing = c.facing.rotated(Vector3.UP, clampf(angle, -step, step)).normalized()
-		speed = critter_speed if c.is_critter else monster_speed
+		speed = critter_speed if c.is_critter else c.speed
 	c.fall = 0.0 if c.body.is_on_floor() else maxf(c.fall - gravity * WorldClock.scaled(delta), -30.0)
 	# Move in the copy nearest the player, then bring the position home.
 	var frame := _frame(c)

@@ -69,6 +69,9 @@ var _mover_bodies: Array[StaticBody3D] = []
 var _mover_vis: Array[MultiMesh] = []
 var _mover_phase: Array[float] = []
 
+## Room-local body centres of critters, kept up to date by monsters.gd. They hold plates like crates.
+var critters: Array[Vector3] = []
+
 ## Plates: [floor-top centre, id]. Doors: [centre, size, id], solid while no plate with its id is held.
 const HAZE_NAMES := ["flat", "shimmer", "clears up close", "opaque"]
 var _haze_mat: ShaderMaterial
@@ -397,7 +400,7 @@ func _update_plates() -> void:
 	for i in _plates.size():
 		var top: Vector3 = _plates[i][0]
 		var on := _on_plate(player, top)
-		for c in _crate_pos:
+		for c in _crate_pos + critters:
 			on = on or _on_plate(c, top)
 		_plate_vis[i][0].visible = not on
 		_plate_vis[i][1].visible = on
@@ -416,6 +419,15 @@ func _update_plates() -> void:
 			(b.get_child(_door_shape_start + j) as CollisionShape3D).set_deferred("disabled", not closed)
 
 
+## Floor-top centre of the plate nearest room-local point p, or Vector3.INF if there are none.
+func nearest_plate(p: Vector3) -> Vector3:
+	var best := Vector3.INF
+	for pl: Array in _plates:
+		if not best.is_finite() or p.distance_squared_to(pl[0]) < p.distance_squared_to(best):
+			best = pl[0]
+	return best
+
+
 func _on_plate(q: Vector3, top: Vector3) -> bool:
 	var r := plate_size / 2.0 + 0.2
 	for k in _body_copy:
@@ -431,7 +443,7 @@ func _door_blocked(d: Array, player: Vector3) -> bool:
 		var inv := copies[k].affine_inverse()
 		if box.grow(0.5).has_point(inv * player):
 			return true
-		for c in _crate_pos:
+		for c in _crate_pos + critters:
 			if box.grow(0.5).has_point(inv * c):
 				return true
 	return false

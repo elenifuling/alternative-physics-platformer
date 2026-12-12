@@ -16,8 +16,9 @@ extends RefCounted
 ## rod length, period, colour, swing degrees]. Solid only during FTL, like movers.
 ## "black_holes" are drawn on a pit floor: [centre, radius, (x, z) size of the pit].
 ## Below "kill_y" (room-local) the player dies and goes back to the spawn.
-## "monsters" is a list of floor positions. They chase and kill, until you see one from two sides
+## "monsters" is a list of floor positions, or [position, speed, patrol positions]. They chase and kill, until you see one from two sides
 ## at once (two of its copies on screen, see monsters.gd): then it becomes a critter.
+## That only works below 6 m/s, so a faster one needs FTL first. Critters go and sit on plates.
 ## Jump clears ~1.2, so a 1.8 ledge needs a crate.
 
 const ROOM := Vector3(16, 10, 16)
@@ -45,6 +46,7 @@ static func all() -> Array[Dictionary]:
 		light_speed(),
 		pendulum(),
 		both_sides(),
+		slow_motion(),
 		sandbox(),
 	]
 
@@ -270,6 +272,28 @@ static func both_sides() -> Dictionary:
 	lv["monsters"] = [Vector3(0, -4.5, -3)]
 	lv["spawn"] = Vector3(0, -3.5, 5)
 	lv["goal"] = Vector3(0, -3.5, -6)
+	return lv
+
+
+## FTL + monsters. The goal is in a glass cell whose door needs something on the plate, and the only
+## candidate is a monster circling the cell too fast to look at. Run the lane at the x seam until FTL,
+## then stop and look down the lane: the monster and its copy next door are on either side.
+static func slow_motion() -> Dictionary:
+	var lv := make("Slow motion", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append([Vector3(0, 0, -1.75), Vector3(4, 9, 0.5), GLASS_C])        # cell, floor to ceiling
+	boxes.append([Vector3(-1.75, 0, 0.25), Vector3(0.5, 9, 3.5), GLASS_C])
+	boxes.append([Vector3(1.75, 0, 0.25), Vector3(0.5, 9, 3.5), GLASS_C])
+	boxes.append([Vector3(0, 1.5, 1.75), Vector3(3, 6, 0.5), GLASS_C])       # over the door
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["ftl"] = true
+	lv["doors"] = [[Vector3(0, -3, 1.75), Vector3(3, 3, 0.5), "a"]]
+	lv["plates"] = [[Vector3(0, -4.5, 6.5), "a"]]
+	lv["monsters"] = [[Vector3(-3, -4.5, -3), 20.0,
+		[Vector3(3, -4.5, -3), Vector3(3, -4.5, 3), Vector3(-3, -4.5, 3), Vector3(-3, -4.5, -3)]]]
+	lv["spawn"] = Vector3(7.5, -3.5, 7)
+	lv["goal"] = Vector3(0, -3.5, -0.4)
 	return lv
 
 
