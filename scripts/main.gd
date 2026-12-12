@@ -46,7 +46,7 @@ func load_level(i: int) -> void:
 func _process(_delta: float) -> void:
 	if space.at_goal(player.global_position):
 		load_level(level_index + 1)
-	_hud.text = "%d/%d  %s%s\nWASD move · Space jump · X x-ray · R restart · N next · H haze (%s) · click: capture mouse · Esc: release" % [
+	_hud.text = "%d/%d  %s%s\nWASD move · Space jump · X (hold) x-ray · R restart · N next · H haze (%s) · click: capture mouse · Esc: release" % [
 		level_index + 1, _levels.size(), _levels[level_index]["name"],
 		"   [world mirrored]" if space.is_mirrored() else "", space.haze_name()]
 

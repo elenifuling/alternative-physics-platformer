@@ -23,7 +23,7 @@ signal wrapped(mirrored: bool)
 @export var goal_size := 0.8
 @export var goal_reach := 1.2
 @export var xray_time := 2.5          ## seconds the goal flickers through walls (level start / X)
-@export var xray_flicker_hz := 6.0
+@export var xray_fade_speed := 4.0   ## x-ray on/off blend per second
 @export var crate_size := 1.0
 @export var crate_color := Color(0.85, 0.55, 0.25)
 @export var crate_push_speed := 3.0
@@ -89,6 +89,8 @@ func load_level(lv: Dictionary) -> void:
 		gens.append(t.affine_inverse())
 	copies = _enumerate_copies()
 
+	_solid_mat = ShaderMaterial.new()
+	_solid_mat.shader = preload("res://scripts/solid.gdshader")
 	var mesh := _build_room_mesh()
 	_visual_root = Node3D.new()
 	add_child(_visual_root)
@@ -333,11 +335,7 @@ func _box_mesh(centre: Vector3, sz: Vector3, color: Color) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_add_box(st, centre, sz, color)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
+	st.set_material(_solid_mat)
 	return st.commit()
 
 
@@ -467,11 +465,7 @@ func _build_room_mesh() -> ArrayMesh:
 				var sz := Vector3.ONE * edge_thickness
 				sz[a] = room_size[a]
 				_add_box(st, c, sz, edge_color)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
+	st.set_material(_solid_mat)
 	var mesh := st.commit()
 	# Glass (box colour alpha < 1): second, transparent surface. Still solid: collision uses all boxes.
 	var gst := SurfaceTool.new()
@@ -482,17 +476,23 @@ func _build_room_mesh() -> ArrayMesh:
 			_add_box(gst, b[0], b[1], b[2])
 			any_glass = true
 	if any_glass:
-		var gmat := mat.duplicate() as StandardMaterial3D
+		var gmat := StandardMaterial3D.new()
+		gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gmat.vertex_color_use_as_albedo = true
+		gmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		gst.set_material(gmat)
 		gst.commit(mesh)
 	return mesh
 
 
-## X-ray: the home copy's goal (+ a beam) drawn on top of everything, flickering for a moment.
+## X-ray: solid.gdshader tints the level / opens a see-through cone to the home copy's goal, and
+## the goal itself glows on top of everything. Plays at level start; hold X for more.
+var _solid_mat: ShaderMaterial
 var _xray: Node3D
 var _xray_mat: StandardMaterial3D
 var _xray_left := 0.0
+var _xray_amt := 0.0
 
 
 func _build_xray() -> void:
@@ -505,15 +505,21 @@ func _build_xray() -> void:
 	_xray_mat.albedo_color = goal_color
 	_xray = Node3D.new()
 	_xray.position = level["goal"]
-	for sz: Vector3 in [Vector3.ONE * goal_size * 1.3, Vector3(0.12, room_size.y, 0.12)]:
+	for sz: Vector3 in [Vector3.ONE * goal_size * 1.15, Vector3.ONE * goal_size * 1.8]:  # core + halo
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = sz
 		mi.mesh = bm
-		mi.material_override = _xray_mat
+		mi.material_override = _xray_mat if _xray.get_child_count() == 0 else _halo_mat()
 		_xray.add_child(mi)
 	_visual_root.add_child(_xray)
 	xray()
+
+
+func _halo_mat() -> StandardMaterial3D:
+	var m := _xray_mat.duplicate() as StandardMaterial3D
+	m.render_priority = 9
+	return m
 
 
 func xray() -> void:
@@ -524,10 +530,15 @@ func _process(delta: float) -> void:
 	if _xray == null or not is_instance_valid(_xray):
 		return
 	_xray_left = maxf(_xray_left - delta, 0.0)
-	_xray.visible = _xray_left > 0.0
-	var t := Time.get_ticks_msec() / 1000.0
-	var flick := 0.2 + 0.6 * absf(sin(t * xray_flicker_hz * PI))
-	_xray_mat.albedo_color.a = flick * minf(_xray_left / 0.6, 1.0)
+	var on := _xray_left > 0.0 or (InputMap.has_action("xray") and Input.is_action_pressed("xray"))
+	_xray_amt = move_toward(_xray_amt, 1.0 if on else 0.0, xray_fade_speed * delta)
+	_xray.visible = _xray_amt > 0.0
+	_solid_mat.set_shader_parameter("xray", _xray_amt)
+	_solid_mat.set_shader_parameter("goal_pos", _xray.global_position)
+	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 1.5)
+	_xray_mat.albedo_color.a = 0.9 * _xray_amt
+	var halo := (_xray.get_child(1) as MeshInstance3D).material_override as StandardMaterial3D
+	halo.albedo_color.a = 0.25 * pulse * _xray_amt
 
 
 func _build_crate_mesh() -> ArrayMesh:
@@ -540,11 +551,7 @@ func _build_crate_mesh() -> ArrayMesh:
 		var sz := Vector3.ONE * (crate_size + 0.02)
 		sz[a] = crate_size * 0.2
 		_add_box(st, Vector3.ZERO, sz, band)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
+	st.set_material(_solid_mat)
 	return st.commit()
 
 
@@ -564,5 +571,10 @@ func _add_box(st: SurfaceTool, centre: Vector3, sz: Vector3, color: Color) -> vo
 				shade = 1.0 if s > 0.0 else 0.5
 			st.set_color(Color(color.r * shade, color.g * shade, color.b * shade, color.a))
 			st.set_normal(n)
-			for p in [c - u - v, c + u + v, c + u - v, c - u - v, c - u + v, c + u + v]:
-				st.add_vertex(p)
+			# UV = position on the face in metres, UV2 = face size: lets the x-ray shader draw outlines.
+			var fw := 2.0 * h[(a + 1) % 3]
+			var fh := 2.0 * h[(a + 2) % 3]
+			st.set_uv2(Vector2(fw, fh))
+			for k in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				st.set_uv(Vector2((k.x + 1.0) / 2.0 * fw, (k.y + 1.0) / 2.0 * fh))
+				st.add_vertex(c + u * k.x + v * k.y)
