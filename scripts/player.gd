@@ -9,10 +9,16 @@ extends CharacterBody3D
 @export var mouse_sensitivity := 0.0025
 @export var up_align_speed := 5.0   ## radians/sec the body turns to match a new gravity
 @export var eye_height := 0.6       ## camera height above body centre
+@export var intro_pull_back := 2.5  ## level-start zoom out: camera moves this far behind you...
+@export var intro_rise := 1.2       ## ...and this far up
+@export var intro_fov := 88.0       ## ...and widens to this (normal 75)
+@export var intro_ease_time := 0.7  ## seconds to zoom out, and again to zoom back
 
 var space  # GluedSpace, set by main
 var _head: Node3D
 var _pitch := 0.0
+var _cam: Camera3D
+var _intro: Tween
 
 
 func _ready() -> void:
@@ -30,6 +36,7 @@ func _ready() -> void:
 	cam.far = 200.0
 	cam.current = true
 	_head.add_child(cam)
+	_cam = cam
 
 
 func reset(pos: Vector3) -> void:
@@ -37,6 +44,22 @@ func reset(pos: Vector3) -> void:
 	velocity = Vector3.ZERO
 	_pitch = 0.0
 	_head.rotation = Vector3.ZERO
+	if _intro:
+		_intro.kill()
+	_cam.position = Vector3.ZERO
+	_cam.fov = 75.0
+
+
+## Level start: wait `delay` in the normal view, zoom out while the goal x-ray shows, zoom back.
+func play_intro(delay: float, hold: float) -> void:
+	_intro = create_tween()
+	_intro.tween_interval(delay)
+	_intro.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_intro.tween_property(_cam, "position", Vector3(0, intro_rise, intro_pull_back), intro_ease_time)
+	_intro.parallel().tween_property(_cam, "fov", intro_fov, intro_ease_time)
+	_intro.tween_interval(maxf(hold - 2.0 * intro_ease_time, 0.0))
+	_intro.tween_property(_cam, "position", Vector3.ZERO, intro_ease_time)
+	_intro.parallel().tween_property(_cam, "fov", 75.0, intro_ease_time)
 
 
 func look(yaw: float, pitch: float) -> void:

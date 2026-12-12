@@ -39,6 +39,7 @@ func load_level(i: int) -> void:
 	space.load_level(lv)
 	player.reset(lv["spawn"])
 	player.look(deg_to_rad(lv.get("spawn_yaw", 0.0)), 0.0)
+	player.play_intro(space.xray_start_delay, space.xray_time)
 
 
 func _process(_delta: float) -> void:

@@ -25,6 +25,7 @@ static func all() -> Array[Dictionary]:
 	return [
 		crates_intro(),
 		pressure_plate(),
+		send_the_crate(),
 		through_the_wall(),
 		half_turn_drop(),
 		quarter_turn_drop(),
@@ -67,6 +68,30 @@ static func pressure_plate() -> Dictionary:
 	lv["spawn"] = Vector3(-4, -3.5, 5)
 	lv["spawn_yaw"] = -90.0  # facing the glass: plate and door on the other side
 	lv["goal"] = Vector3(4, -3.5, -6)
+	return lv
+
+
+## Push the crate into the floor hole: the half-turn floor drops it down a sealed glass shaft
+## onto the plate. The plate opens the door to the goal room, which is behind you at the start.
+static func send_the_crate() -> Dictionary:
+	var lv := make("Send the crate", ["shift", "half", "shift"])
+	var boxes := floor_with_hole(Vector2(4, -4))
+	boxes.append_array(shell(lv, [], [Rect2(-5, 3, 2, 2)]))  # sky only over the shaft
+	for w: Array in [  # glass shaft round (-4, 4), 2x2 inside: the crate lands centred on the plate
+		[Vector3(-5.25, 0, 4), Vector3(0.5, 9, 3)], [Vector3(-2.75, 0, 4), Vector3(0.5, 9, 3)],
+		[Vector3(-4, 0, 2.75), Vector3(2, 9, 0.5)], [Vector3(-4, 0, 5.25), Vector3(2, 9, 0.5)],
+	]:
+		boxes.append([w[0], w[1], GLASS_C])
+	boxes.append([Vector3(3, 0, 5.25), Vector3(0.5, 9, 4.5), WALL_C])        # goal room: x = 3 wall
+	boxes.append([Vector3(3.875, 0, 3), Vector3(1.25, 9, 0.5), WALL_C])      # z = 3 wall, door at x 4.5..6.5
+	boxes.append([Vector3(7, 0, 3), Vector3(1, 9, 0.5), WALL_C])
+	boxes.append([Vector3(5.5, 1.5, 3), Vector3(2, 6, 0.5), WALL_C])         # lintel
+	lv["boxes"] = boxes
+	lv["doors"] = [[Vector3(5.5, -3, 3), Vector3(2, 3, 0.5), "a"]]
+	lv["plates"] = [[Vector3(-4, -4.5, 4), "a"]]
+	lv["crates"] = [Vector3(4, -4, -1)]
+	lv["spawn"] = Vector3(4, -3.5, 1.5)
+	lv["goal"] = Vector3(5.5, -3.5, 6)
 	return lv
 
 

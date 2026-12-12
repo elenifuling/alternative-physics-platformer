@@ -24,6 +24,7 @@ signal wrapped(mirrored: bool)
 @export var goal_reach := 1.2
 @export var xray_time := 2.5          ## seconds the goal flickers through walls (level start / X)
 @export var xray_fade_speed := 4.0   ## x-ray on/off blend per second
+@export var xray_start_delay := 0.6  ## level start: normal view this long before the x-ray kicks in
 @export var crate_size := 1.0
 @export var crate_color := Color(0.85, 0.55, 0.25)
 @export var crate_push_speed := 3.0
@@ -487,6 +488,7 @@ var _solid_mat: ShaderMaterial
 var _xray: Node3D
 var _xray_mat: StandardMaterial3D
 var _xray_left := 0.0
+var _xray_wait := 0.0
 var _xray_amt := 0.0
 
 
@@ -508,7 +510,8 @@ func _build_xray() -> void:
 		mi.material_override = _xray_mat if _xray.get_child_count() == 0 else _halo_mat()
 		_xray.add_child(mi)
 	_visual_root.add_child(_xray)
-	xray()
+	_xray_amt = 0.0
+	xray(xray_start_delay)
 
 
 func _halo_mat() -> StandardMaterial3D:
@@ -517,15 +520,19 @@ func _halo_mat() -> StandardMaterial3D:
 	return m
 
 
-func xray() -> void:
+func xray(delay := 0.0) -> void:
+	_xray_wait = delay
 	_xray_left = xray_time
 
 
 func _process(delta: float) -> void:
 	if _xray == null or not is_instance_valid(_xray):
 		return
-	_xray_left = maxf(_xray_left - delta, 0.0)
-	var on := _xray_left > 0.0 or (InputMap.has_action("xray") and Input.is_action_pressed("xray"))
+	if _xray_wait > 0.0:
+		_xray_wait -= minf(delta, 0.05)  # load hitch frames would skip the delay
+	else:
+		_xray_left = maxf(_xray_left - delta, 0.0)
+	var on := (_xray_wait <= 0.0 and _xray_left > 0.0) or (InputMap.has_action("xray") and Input.is_action_pressed("xray"))
 	_xray_amt = move_toward(_xray_amt, 1.0 if on else 0.0, xray_fade_speed * delta)
 	_xray.visible = _xray_amt > 0.0
 	_solid_mat.set_shader_parameter("xray", _xray_amt)
