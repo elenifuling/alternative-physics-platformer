@@ -9,6 +9,7 @@ const FtlHud = preload("res://scenes/ftl_hud.tscn")
 @export var start_level := 0
 @export var background := Color(0.06, 0.07, 0.11)
 @export var fog_density := 0.045
+@export var death_fade_time := 0.6  ## seconds to fade back in from black after dying
 
 @onready var space = $GluedSpace
 @onready var player = $Player
@@ -18,6 +19,7 @@ var _levels: Array[Dictionary]
 var _hud: Label
 var _ftl_hud: CanvasLayer
 var _afterimages: Node3D
+var _death_fade: ColorRect
 
 
 func _ready() -> void:
@@ -28,6 +30,11 @@ func _ready() -> void:
 	_hud.position = Vector2(12, 12)
 	layer.add_child(_hud)
 	add_child(layer)
+	_death_fade = ColorRect.new()
+	_death_fade.color = Color(0, 0, 0, 0)
+	_death_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_death_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_death_fade)
 	player.space = space
 	space.focus = player
 	_afterimages = Afterimages.new()
@@ -49,11 +56,29 @@ func load_level(i: int) -> void:
 	var lv := _levels[level_index]
 	space.load_level(lv)
 	player.ftl_enabled = lv.get("ftl", false)
+	_spawn_player()
+	_ftl_hud.visible = player.ftl_enabled
+	player.play_intro(space.xray_start_delay, space.xray_time)
+
+
+func _spawn_player() -> void:
+	var lv := _levels[level_index]
 	player.reset(lv["spawn"])
 	_afterimages.reset(player.ftl_enabled)
-	_ftl_hud.visible = player.ftl_enabled
 	player.look(deg_to_rad(lv.get("spawn_yaw", 0.0)), 0.0)
-	player.play_intro(space.xray_start_delay, space.xray_time)
+
+
+## Back to the spawn without reloading the level or replaying the intro.
+func _die() -> void:
+	space.go_home()
+	_spawn_player()
+	_death_fade.color.a = 1.0
+	create_tween().tween_property(_death_fade, "color:a", 0.0, death_fade_time)
+
+
+func _physics_process(_delta: float) -> void:
+	if space.is_deadly(player.global_position):
+		_die()
 
 
 func _process(_delta: float) -> void:
