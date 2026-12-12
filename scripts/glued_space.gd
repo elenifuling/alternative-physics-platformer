@@ -62,6 +62,8 @@ var _plate_vis: Array = []   # [up MultiMeshInstance3D, pressed MultiMeshInstanc
 var _doors: Array = []
 var _door_vis: Array[MultiMeshInstance3D] = []
 var _door_closed: Array[bool] = []
+var _far_vis: Array[Node3D] = []   # room + haze meshes of every copy except home (index 0)
+var _home_only := false
 var _door_shape_start := 0   # door shapes come after the box shapes in every body
 
 
@@ -79,6 +81,8 @@ func load_level(lv: Dictionary) -> void:
 	_plate_vis.clear()
 	_door_vis.clear()
 	_door_closed.clear()
+	_far_vis.clear()
+	_home_only = false
 	level = lv
 	_plates = lv.get("plates", [])
 	_doors = lv.get("doors", [])
@@ -101,6 +105,8 @@ func load_level(lv: Dictionary) -> void:
 		mi.mesh = mesh
 		mi.transform = g
 		_visual_root.add_child(mi)
+		if g != copies[0]:
+			_far_vis.append(mi)
 	# One haze sheet mesh per copy (separate instances so transparency sorts per room).
 	_haze_mat = ShaderMaterial.new()
 	_haze_mat.shader = preload("res://scripts/haze.gdshader")
@@ -113,6 +119,8 @@ func load_level(lv: Dictionary) -> void:
 		hi.material_override = _haze_mat
 		hi.transform = g
 		_visual_root.add_child(hi)
+		if g != copies[0]:
+			_far_vis.append(hi)
 
 	# Collision only for the home room and its direct neighbours (faces, edges, corners).
 	_collision_root = Node3D.new()
@@ -314,6 +322,18 @@ func _door_blocked(d: Array, player: Vector3) -> bool:
 
 
 ## A MultiMesh with one instance per room copy, under the visual root.
+## Intro zoom-out: draw only the home room (copy 0), so the pulled-back camera sees no neighbours.
+func set_home_only(on: bool) -> void:
+	_home_only = on
+	for n in _far_vis:
+		n.visible = not on
+	for c in _visual_root.get_children():
+		if c is MultiMeshInstance3D:
+			var mm := (c as MultiMeshInstance3D).multimesh
+			var per := maxi(mm.instance_count / copies.size(), 1)
+			mm.visible_instance_count = per if on else -1
+
+
 func _copies_mmi(mesh: Mesh) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -379,7 +399,7 @@ func _update_crate_visuals() -> void:
 	for i in _crates.size():
 		var t := Transform3D(Basis.IDENTITY, _crate_pos[i])
 		for k in n:
-			_crate_mm.set_instance_transform(i * n + k, copies[k] * t)
+			_crate_mm.set_instance_transform(k * _crates.size() + i, copies[k] * t)  # home copies first
 
 
 func down() -> Vector3:

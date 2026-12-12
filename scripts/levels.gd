@@ -265,9 +265,11 @@ static func shell(lv: Dictionary, portals: Array, sky: Array = []) -> Array:
 
 ## Portal in the +axis wall (axis 0 = x, 2 = z), standing on the floor, centred at `along`.
 static func doorway(axis: int, along: float, width := 2.0, height := 3.0) -> Array:
+	# Cut from the room's bottom (-5), not the floor top (-4.5): a 0.5 wall strip left under the
+	# opening has its top flush with the floor and z-fights it.
 	if axis == 0:  # u = y, v = z
-		return [0, Rect2(Vector2(-4.5, along - width / 2.0), Vector2(height, width))]
-	return [2, Rect2(Vector2(along - width / 2.0, -4.5), Vector2(width, height))]  # u = x, v = y
+		return [0, Rect2(Vector2(-5.0, along - width / 2.0), Vector2(height + 0.5, width))]
+	return [2, Rect2(Vector2(along - width / 2.0, -5.0), Vector2(width, height + 0.5))]  # u = x, v = y
 
 
 static func _subtract(pieces: Array, cut: Rect2) -> Array:
