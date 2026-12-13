@@ -15,7 +15,7 @@ func _process(delta: float) -> void:
 	var glow := 0.0
 	match drive.state:
 		FtlDrive.State.NORMAL:
-			_status.text = "Hold Shift and keep running"
+			_status.text = ""
 			_bar.value = 0.0
 		FtlDrive.State.CHARGING:
 			_status.text = "Charging"
