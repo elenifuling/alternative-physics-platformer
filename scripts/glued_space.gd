@@ -22,7 +22,7 @@ signal wrapped(mirrored: bool)
 @export var goal_color := Color(1.0, 0.85, 0.1)
 @export var goal_size := 0.8
 @export var goal_reach := 1.2
-@export var xray_time := 2.5          ## seconds the goal flickers through walls (level start / X)
+@export var xray_time := 2.5          ## seconds the goal shows through walls at level start (X shows it for as long as it is held)
 @export var xray_fade_speed := 4.0   ## x-ray on/off blend per second
 @export var xray_start_delay := 0.6  ## level start: normal view this long before the x-ray kicks in
 @export var mover_solid_below := 0.15  ## movers are solid only at or below this world speed (see WorldClock)
@@ -799,6 +799,12 @@ func _process(delta: float) -> void:
 	_xray.visible = _xray_amt > 0.0
 	_solid_mat.set_shader_parameter("xray", _xray_amt)
 	_solid_mat.set_shader_parameter("goal_pos", _xray.global_position)
+	_solid_mat.set_shader_parameter("ground", 0.0 if _home_only else 1.0)  # no rooms below in the intro
+	if focus:
+		_solid_mat.set_shader_parameter("ground_down", down())
+		_solid_mat.set_shader_parameter("feet", focus.global_position + down() * 0.8)
+	if _haze_mat:  # the x-ray sees through it
+		_haze_mat.set_shader_parameter("opacity", haze_opacity * (1.0 - _xray_amt))
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 1.5)
 	_xray_mat.albedo_color.a = 0.9 * _xray_amt
 	var halo := (_xray.get_child(1) as MeshInstance3D).material_override as StandardMaterial3D

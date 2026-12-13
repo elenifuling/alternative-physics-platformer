@@ -6,7 +6,6 @@ Things we noticed or put off, so they don't get lost. Nothing here is decided. D
 
 - **Show the beam's route before firing.** Players currently have to guess it. A preview would make the gun easier to learn, but less of a puzzle.
 - **Shorten the delay after clicking.** Working out the route takes about 0.1–0.2 s.
-- **Use the torus in a gun level.** The beam already goes through the room's edges when that's shorter, but "Reverse shot" is a sealed room.
 
 ## FTL
 
@@ -16,15 +15,14 @@ Things we noticed or put off, so they don't get lost. Nothing here is decided. D
 
 ## Monsters and critters
 
-- **Nothing explains the two-sides rule.** Players have to work it out from seeing themselves and the monster repeated around the room. Watch someone new try it.
-- **Same for fast monsters.** Nothing says that looking only works once they've been slowed down.
+- **Is the two-sides rule clear now?** "Two faces" shows it happening behind glass, without words. Watch someone new try it, and then "Both sides".
 - **Tune the rule.** It needs views 75° apart, held for 1.2 s (`min_view_angle` and `turn_time` in `monsters.gd`).
 - **Narrow windows make it harder.** Both copies have to fit on screen, so it can fail in a square window. Widescreen is fine.
 - **A front-and-back level.** In a plain torus you can see a monster's left and right at once, but never its front and back. Mirrored and half-turn rooms allow that.
 
 ## Whole game
 
-- **Level order.** The FTL, monster and gun levels all sit at the end, just before the sandbox. The order could introduce one idea at a time.
+- **An ending.** After the last level comes the old sandbox, then the game starts over.
 - **Sound.** There is none yet. First candidates: FTL charge-up, black hole hum, critter squeak, gun.
 
 ## Known bugs
