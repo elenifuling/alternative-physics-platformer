@@ -117,10 +117,11 @@ func _build(c: Creature) -> void:
 	c.body.add_collision_exception_with(player)
 	c.material = ShaderMaterial.new()
 	c.material.shader = preload("res://scripts/creature.gdshader")
-	c.material.set_shader_parameter("hide_tex", preload("res://assets/tex/rock_boulder_cracked.jpg"))
+	c.material.set_shader_parameter("hide_tex", preload("res://assets/tex/concrete_wall_003.jpg"))
 	c.mesh = MultiMesh.new()
 	c.mesh.transform_format = MultiMesh.TRANSFORM_3D
 	c.mesh.mesh = _monster_mesh
+	c.mesh.use_colors = true  # without this the vertex colours come out black
 	c.mesh.use_custom_data = true
 	c.mesh.use_colors = true  # without it, custom data turns the creature black in the Compatibility renderer
 	c.mesh.instance_count = space.copies.size()
@@ -328,11 +329,13 @@ func _draw_creatures() -> void:
 			c.mesh.visible_instance_count = 1
 			c.mesh.set_instance_transform(0, space.copies[near] * local)
 			c.mesh.set_instance_custom_data(0, Color(1, 0, 0, 0))
+			c.mesh.set_instance_color(0, Color.WHITE)
 		else:
 			c.mesh.visible_instance_count = -1
 			for k in space.copies.size():
 				c.mesh.set_instance_transform(k, space.copies[k] * local)
 				c.mesh.set_instance_custom_data(k, Color(1.0 if k == near else 0.0, 0, 0, 0))
+				c.mesh.set_instance_color(k, Color.WHITE)
 		c.material.set_shader_parameter("xray", space.xray_amount())
 		c.material.set_shader_parameter("tex_amount", 0.0 if c.is_critter else 1.0)
 		c.silhouette.visible = space.xray_amount() > 0.0
