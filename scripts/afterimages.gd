@@ -1,6 +1,6 @@
 extends Node3D
-## FTL and monster levels only: draws the player in the neighbouring room copies, and leaves frozen afterimages
-## of them behind during FTL.
+## Draws the player in the neighbouring room copies, and leaves frozen afterimages of them behind during
+## FTL. On levels without FTL, monsters or the gun, the copies only show up in the x-ray.
 ## Afterimages age on the WorldClock, so they hang almost still during FTL and dissolve when normal
 ## time comes back. Everything here is in room-local coords; this node just follows the space's W.
 
@@ -18,6 +18,7 @@ var space   # GluedSpace, set by main
 var _copies: Array[Transform3D] = []  # home first
 var _images: MultiMesh
 var _echoes: MultiMesh
+var _always := false
 var _material := ShaderMaterial.new()
 var _next := 0
 var _travelled := 0.0
@@ -37,15 +38,13 @@ func _ready() -> void:
 
 
 ## Call after the space has loaded a level.
-func reset(enabled: bool) -> void:
-	visible = enabled
-	set_process(enabled)
-	set_physics_process(enabled)
+func reset(always: bool) -> void:
+	_always = always
 	_next = 0
 	_travelled = spacing
 	_copies.clear()
 	for g: Transform3D in space.copies:
-		if enabled and g.origin.length() <= draw_distance:
+		if g.origin.length() <= draw_distance:
 			_copies.append(g)
 	_images.instance_count = 0
 	_images.instance_count = max_images * _copies.size()
@@ -54,6 +53,7 @@ func reset(enabled: bool) -> void:
 
 
 func _process(_delta: float) -> void:
+	visible = _always or (space.xray_amount() > 0.3 and not player.in_intro())
 	transform = space.W
 	_material.set_shader_parameter("now", WorldClock.now)
 	var local := _player_local()

@@ -19,7 +19,9 @@ extends RefCounted
 ## "monsters" is a list of floor positions, or [position, speed, patrol positions]. They chase and kill, until you see one from two sides
 ## at once (two of its copies on screen, see monsters.gd): then it becomes a critter.
 ## That only works below 6 m/s, so a faster one needs FTL first. Critters go and sit on plates.
-## "gun": true gives the player the reverse maglev gun (see reverse_gun.gd).
+## A monster with speed 0 stays put and plugs a corridor.
+## "gun": true gives the player the reverse maglev gun (see reverse_gun.gd). "beam_speed" (m/s) slows its beam.
+## "keys" shows key prompts until the player has used them (names in key_prompts.gd).
 ## Jump clears ~1.2, so a 1.8 ledge needs a crate.
 
 const ROOM := Vector3(16, 10, 16)
@@ -33,27 +35,59 @@ const CEIL_C := Color(0.3, 0.32, 0.42)
 const GLASS_C := Color(0.6, 0.85, 1.0, 0.22)  # alpha < 1 = drawn as glass, still solid
 
 
+## Each part opens with a safe room where the new idea happens to the player on its own, then uses it.
+## Every mechanic has turned up by level 13: people playing a jam game may not stay much longer.
 static func all() -> Array[Dictionary]:
 	return [
+		# Looping space
+		round_trip(),
 		crates_intro(),
 		echo(),
 		pressure_plate(),
-		send_the_crate(),
+		# Monsters
+		two_faces(),
+		both_sides(),
+		# FTL
+		lift_off(),
+		pendulum(),
+		slow_motion(),
+		# The reverse gun
+		boomerang(),
+		round_the_glass(),
+		reverse_shot(),
+		long_way_home(),
+		# Rooms that turn
 		through_the_wall(),
+		send_the_crate(),
 		half_turn_drop(),
 		quarter_turn_drop(),
 		mirror_lane(),
 		gravity_shelf(),
-		light_speed(),
-		pendulum(),
-		both_sides(),
-		slow_motion(),
-		reverse_shot(),
+		# Finale
+		full_circle(),
+		# Toys from every part
 		sandbox(),
 	]
 
 
 # --- Level drafts -------------------------------------------------------------------------------
+
+## First steps. The goal is right there behind a window, and the only door is behind you. Walk out of
+## it and you come in on the other side of the window.
+static func round_trip() -> Dictionary:
+	var lv := make("Round trip", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, [doorway(2, 0.0)]))
+	boxes.append([Vector3(-4.75, 0, 0), Vector3(5.5, 9, 0.5), WALL_C])       # wall across z = 0...
+	boxes.append([Vector3(4.75, 0, 0), Vector3(5.5, 9, 0.5), WALL_C])
+	boxes.append([Vector3(0, 2, 0), Vector3(4, 5, 0.5), WALL_C])
+	boxes.append([Vector3(0, -2.5, 0), Vector3(4, 4, 0.5), GLASS_C])         # ...with a big window
+	lv["boxes"] = boxes
+	lv["keys"] = ["move", "look"]
+	lv["spawn"] = Vector3(0, -3.5, 3)
+	lv["goal"] = Vector3(0, -3.5, -2.5)
+	return lv
+
 
 ## Discovery: a plain wall splits the room. Crate and you on the +z side, ledge + goal on
 ## the other. Push the crate out the +z doorway and follow it: you're on the far side of the wall,
@@ -69,6 +103,7 @@ static func crates_intro() -> Dictionary:
 	lv["spawn_yaw"] = 0.0  # facing the dividing wall, so the x-ray shows the goal right behind it; doorway is behind you
 	lv["goal"] = Vector3(0, -1.6, -1.5)
 	lv["crates"] = [Vector3(0, -4, 4)]
+	lv["keys"] = ["jump", "xray"]
 	return lv
 
 
@@ -216,6 +251,27 @@ static func gravity_shelf() -> Dictionary:
 	return lv
 
 
+## First FTL. The only way to go is along a trench that loops, past a blur in an alcove. Keep running
+## and the world slows down: the blur is a lift, and it is solid now. (The lift must stay out of the
+## lane: it turns solid just before FTL, and running into it would break the charge.)
+static func lift_off() -> Dictionary:
+	var lv := make("Lift off", ["shift", "shift", "shift"])
+	lv["boxes"] = full_floor() + [
+		[Vector3(4.75, -2, 0), Vector3(6.5, 5, 16), WALL_C],                 # trench sides, top y = 0.5
+		[Vector3(-6.25, -2, 0), Vector3(3.5, 5, 16), WALL_C],
+		[Vector3(-3, -2, -6.5), Vector3(3, 5, 3), WALL_C],                   # alcove between these two
+		[Vector3(-3, -2, 3.5), Vector3(3, 5, 9), WALL_C],
+	]
+	lv["haze"] = false
+	lv["ftl"] = true
+	lv["keys"] = ["run"]
+	lv["movers"] = [[Vector3(-3, -4.6, -3), Vector3(2.9, 0.4, 3.9), Vector3(0, 5, 0), 0.2, MOVER_C]]
+	lv["spawn"] = Vector3(0, -3.5, 5)
+	lv["goal"] = Vector3(-6.2, 1.5, -3)
+	return lv
+
+
+## Not in the game at the moment: Lift off teaches the same thing.
 ## The platform up to the goal is a blur. Run down the open lane, round and round the torus, until
 ## you hit FTL: the world slows down enough to ride it.
 static func light_speed() -> Dictionary:
@@ -260,6 +316,31 @@ static func pendulum() -> Dictionary:
 	return lv
 
 
+## First monster, safely behind glass. It stands on the x seam, so from the closed door you see it on
+## your left and on your right: it turns into a critter while you stand there. The critter walks onto
+## the plate in its cage, and that opens the door.
+static func two_faces() -> Dictionary:
+	var lv := make("Two faces", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append([Vector3(0, 0, 7.75), Vector3(16, 9, 0.5), WALL_C])         # no way round in z
+	boxes.append([Vector3(-4.5, -2.5, 0), Vector3(7, 4, 0.5), GLASS_C])      # glass front...
+	boxes.append([Vector3(4.5, -2.5, 0), Vector3(7, 4, 0.5), GLASS_C])
+	boxes.append([Vector3(0, -1, 0), Vector3(2, 1, 0.5), GLASS_C])           # ...over the door
+	boxes.append([Vector3(-5.75, -2.5, -5.5), Vector3(0.5, 4, 4), GLASS_C])  # cage round (8, -5.5)
+	boxes.append([Vector3(5.75, -2.5, -5.5), Vector3(0.5, 4, 4), GLASS_C])
+	boxes.append([Vector3(-7, -2.5, -3.75), Vector3(2, 4, 0.5), GLASS_C])
+	boxes.append([Vector3(7, -2.5, -3.75), Vector3(2, 4, 0.5), GLASS_C])
+	boxes.append([Vector3(0, 0, -7.75), Vector3(16, 9, 0.5), WALL_C])
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["doors"] = [[Vector3(0, -3, 0), Vector3(2, 3, 0.5), "a"]]
+	lv["plates"] = [[Vector3(7, -4.5, -5), "a"]]
+	lv["monsters"] = [[Vector3(7.9, -4.5, -6.3), 3.0]]
+	lv["spawn"] = Vector3(0, -3.5, 6.5)
+	lv["goal"] = Vector3(0, -3.5, -5)
+	return lv
+
+
 ## A monster guards the dead end with the goal. Stand halfway between it and its copy next door and
 ## you see its left and right side at once: it turns into a critter. Or lure it out, then beat it
 ## back to the goal by going round the torus.
@@ -299,6 +380,44 @@ static func slow_motion() -> Dictionary:
 	return lv
 
 
+## First shot. A straight corridor with a monster stuck in it. Fire past it: the beam starts at the far
+## wall, flies back to the gun, and hits the monster from behind.
+static func boomerang() -> Dictionary:
+	var lv := make("Boomerang", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, []))
+	boxes.append([Vector3(-4.375, 0, 0), Vector3(6.25, 9, 15), WALL_C])      # corridor, 2.5 wide
+	boxes.append([Vector3(4.375, 0, 0), Vector3(6.25, 9, 15), WALL_C])
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["gun"] = true
+	lv["beam_speed"] = 18.0  # slow enough to follow, fast enough not to look like it flew there first
+	lv["keys"] = ["fire"]
+	lv["monsters"] = [[Vector3(0, -4.5, -2), 0.0]]
+	lv["spawn"] = Vector3(0, -3.5, 6.5)
+	lv["goal"] = Vector3(0, -3.5, -5.5)
+	return lv
+
+
+## The beam bends. Same room as Reverse shot, but you can see through the wall: aim past the monster
+## through the glass, and watch the beam come round the end of it.
+static func round_the_glass() -> Dictionary:
+	var lv := make("Round the glass", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, []))
+	boxes.append([Vector3(2.25, 0, 0), Vector3(10.5, 9, 0.5), GLASS_C])      # gap on the left only
+	boxes.append([Vector3(0, 0, -5.125), Vector3(15, 9, 4.75), WALL_C])      # leaves a lane 2.5 wide
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["gun"] = true
+	lv["beam_speed"] = 12.0
+	lv["monsters"] = [[Vector3(1, -4.5, -1.5), 0.0]]
+	lv["spawn"] = Vector3(6, -3.5, 6)
+	lv["spawn_yaw"] = 20.0  # monster and goal in view
+	lv["goal"] = Vector3(5.5, -3.5, -1.5)
+	return lv
+
+
 ## The reverse gun. A monster too fast to outrun waits behind the wall, on the way to the goal. X-ray
 ## the wall and shoot the far side of the room: the beam comes back round the corner, through it.
 static func reverse_shot() -> Dictionary:
@@ -310,15 +429,78 @@ static func reverse_shot() -> Dictionary:
 	lv["gun"] = true
 	lv["haze"] = false  # it would hide your own copies when you x-ray the outer walls
 	lv["monsters"] = [[Vector3(1, -4.5, -2.3), 9.0]]
+	lv["keys"] = ["aim_xray"]
 	lv["spawn"] = Vector3(4, -3.5, 5)
 	lv["goal"] = Vector3(5.5, -3.5, -5.5)
 	return lv
 
 
-## Old test room with a couple of crates to mess around with.
+## The gun and the torus. The wall has no gap this time, so the only way back to the gun is out of the
+## far door and in through the one on your side.
+static func long_way_home() -> Dictionary:
+	var lv := make("Long way home", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, [doorway(2, 5.0)]))
+	boxes.append([Vector3(0, 0, 0), Vector3(15, 9, 0.5), WALL_C])            # wall across z = 0, no gap
+	boxes.append([Vector3(-1.875, 0, -5.125), Vector3(11.25, 9, 4.75), WALL_C])  # leaves a lane behind it
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["gun"] = true
+	lv["beam_speed"] = 16.0  # slow enough to see which way it goes
+	lv["monsters"] = [[Vector3(0, -4.5, -1.5), 9.0]]
+	lv["spawn"] = Vector3(-1, -3.5, 4)
+	lv["goal"] = Vector3(-5.5, -3.5, -1.5)
+	return lv
+
+
+## Finale for the gun. The goal is at the end of a winding lane with a fast monster in every stretch.
+## But the last stretch is right behind you: x-ray the back wall and shoot into it, and the beam
+## winds all the way back through the maze, through every monster. (Clearing it lane by lane works too.)
+static func full_circle() -> Dictionary:
+	var lv := make("Full circle", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, []))
+	boxes.append([Vector3(1.25, 0, 2.25), Vector3(12.5, 9, 0.5), WALL_C])    # gap on the left...
+	boxes.append([Vector3(-1.25, 0, -0.75), Vector3(12.5, 9, 0.5), WALL_C])  # ...right...
+	boxes.append([Vector3(1.25, 0, -3.75), Vector3(12.5, 9, 0.5), WALL_C])   # ...and left again
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["gun"] = true
+	lv["beam_speed"] = 24.0
+	lv["monsters"] = [[Vector3(0, -4.5, 0.75), 9.0], [Vector3(0, -4.5, -2.25), 9.0], [Vector3(1, -4.5, -4.9), 9.0]]  # the last one stands where the beam cuts the corner
+	lv["spawn"] = Vector3(4, -3.5, 5)
+	lv["goal"] = Vector3(5.5, -3.5, -5.75)
+	return lv
+
+
+## A bigger room with a bit of everything. Floor and ceiling are a half-turn, so the hole drops you
+## at (-x, -z); z is a mirror, so walking through it swaps left and right; x is a plain loop to run in.
 static func sandbox() -> Dictionary:
-	var lv := make("Sandbox", ["shift", "shift", "shift"])
-	lv["crates"] = [Vector3(2, -4, -3), Vector3(-2, -4, -3)]
+	var lv := make("Sandbox", ["shift", "half", "mirror"], Vector3(20, 10, 20))
+	lv["boxes"] = [
+		[Vector3(-2.5, -4.75, 0), Vector3(15, 0.5, 20), FLOOR_C],            # floor, hole at (6, -5)
+		[Vector3(8.5, -4.75, 0), Vector3(3, 0.5, 20), FLOOR_C],
+		[Vector3(6, -4.75, -8), Vector3(2, 0.5, 4), FLOOR_C],
+		[Vector3(6, -4.75, 3), Vector3(2, 0.5, 14), FLOOR_C],
+		[Vector3(-4, -2, -7.5), Vector3(4, 5, 4), LEDGE_C],                  # tower for the lift, top y = 0.5
+		[Vector3(-6, -2.5, -1.5), Vector3(5, 4, 0.5), WALL_C],               # something to shoot through
+		[Vector3(4.25, -2.5, 1.5), Vector3(0.5, 4, 1), GLASS_C],             # monster cage, door on the left
+		[Vector3(4.25, -2.5, 4.5), Vector3(0.5, 4, 1), GLASS_C],
+		[Vector3(4.25, -1, 3), Vector3(0.5, 1, 2), GLASS_C],
+		[Vector3(8.75, -2.5, 3), Vector3(0.5, 4, 4), GLASS_C],
+		[Vector3(6.5, -2.5, 0.75), Vector3(5, 4, 0.5), GLASS_C],
+		[Vector3(6.5, -2.5, 5.25), Vector3(5, 4, 0.5), GLASS_C],
+	]
+	lv["haze"] = false
+	lv["ftl"] = true
+	lv["gun"] = true
+	lv["doors"] = [[Vector3(4.25, -3, 3), Vector3(0.5, 3, 2), "a"]]
+	lv["plates"] = [[Vector3(0, -4.5, 3), "a"]]
+	lv["crates"] = [Vector3(-2, -4, 1), Vector3(2, -4, -2)]
+	lv["movers"] = [[Vector3(-0.4, -4.6, -7.5), Vector3(3, 0.4, 3), Vector3(0, 5, 0), 0.2, MOVER_C]]
+	lv["monsters"] = [[Vector3(6.5, -4.5, 3), 4.0], [Vector3(-3.5, -4.5, -3.6), 0.0]]  # caged, and a target
+	lv["spawn"] = Vector3(-2, -3.5, 6)
+	lv["goal"] = Vector3(-4.5, 1.5, -7.5)
 	return lv
 
 

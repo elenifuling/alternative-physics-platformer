@@ -13,5 +13,5 @@ void fragment() {
 	float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));
 	vec3 base = COLOR.rgb * (0.5 + 0.5 * facing);
 	float rim = pow(1.0 - facing, 2.0);
-	ALBEDO = mix(base, glow, turning * (0.35 + 0.65 * rim)) + COLOR.rgb * rim * 0.35;
+	ALBEDO = mix(base, glow, turning * (0.65 + 0.35 * rim)) + COLOR.rgb * rim * 0.35;
 }

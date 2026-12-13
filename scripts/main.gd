@@ -6,6 +6,7 @@ const Levels = preload("res://scripts/levels.gd")
 const Afterimages = preload("res://scripts/afterimages.gd")
 const Monsters = preload("res://scripts/monsters.gd")
 const ReverseGun = preload("res://scripts/reverse_gun.gd")
+const KeyPrompts = preload("res://scripts/key_prompts.gd")
 const FtlHud = preload("res://scenes/ftl_hud.tscn")
 
 @export var start_level := 0
@@ -24,6 +25,7 @@ var _afterimages: Node3D
 var _death_fade: ColorRect
 var _monsters: Node3D
 var _gun: Node3D
+var _prompts: CanvasLayer
 
 
 func _ready() -> void:
@@ -32,6 +34,7 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	_hud = Label.new()
 	_hud.position = Vector2(12, 12)
+	_hud.modulate.a = 0.6
 	layer.add_child(_hud)
 	add_child(layer)
 	_death_fade = ColorRect.new()
@@ -56,6 +59,10 @@ func _ready() -> void:
 	_gun.monsters = _monsters
 	_gun.hit_player.connect(_die)
 	add_child(_gun)
+	_prompts = KeyPrompts.new()
+	_prompts.player = player
+	_prompts.gun = _gun
+	add_child(_prompts)
 	_ftl_hud = FtlHud.instantiate()
 	_ftl_hud.drive = player.drive
 	add_child(_ftl_hud)
@@ -73,6 +80,7 @@ func load_level(i: int) -> void:
 	player.ftl_enabled = lv.get("ftl", false)
 	_spawn_player()
 	_ftl_hud.visible = player.ftl_enabled
+	_prompts.reset(lv.get("keys", []))
 	player.play_intro(space.xray_start_delay, space.xray_time)
 
 
@@ -83,7 +91,7 @@ func _spawn_player() -> void:
 	# With the gun, those copies are something you can shoot.
 	_afterimages.reset(player.ftl_enabled or lv.has("monsters") or lv.has("gun"))
 	_monsters.reset(lv.get("monsters", []))
-	_gun.reset(lv.get("gun", false))
+	_gun.reset(lv.get("gun", false), lv.get("beam_speed", _gun.default_beam_speed))
 	player.look(deg_to_rad(lv.get("spawn_yaw", 0.0)), 0.0)
 
 
@@ -103,18 +111,14 @@ func _physics_process(_delta: float) -> void:
 func _process(_delta: float) -> void:
 	if space.at_goal(player.global_position):
 		load_level(level_index + 1)
-	_hud.text = "%d/%d  %s%s\nWASD move · Space jump · X (hold) x-ray · R restart · N next · click: capture mouse · Esc: release" % [
+	_hud.text = "%d/%d  %s%s\nR restart · N skip · Esc release mouse" % [
 		level_index + 1, _levels.size(), _levels[level_index]["name"],
 		"   [world mirrored]" if space.is_mirrored() else ""]
-	if _gun.enabled:
-		_hud.text += "\nClick to fire · hold X and click to fire at what's behind the wall"
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart"):
 		load_level(level_index)
-	elif event.is_action_pressed("xray"):
-		space.xray(0.0, space.xray_press_time)
 	elif event.is_action_pressed("next_level"):
 		load_level(level_index + 1)
 

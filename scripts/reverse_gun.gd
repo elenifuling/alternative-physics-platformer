@@ -1,8 +1,8 @@
 extends Node3D
 ## The reverse maglev gun (level key "gun"). Click a surface: the beam starts at the impact point and
 ## finds its own way back to the gun, round walls and through the gluings (see beam_path.gd). It
-## destroys every monster it passes through, and kills the player if it comes through them from behind.
-## A copy of the player counts as a surface: aim at one and you shoot yourself in the back.
+## destroys every monster it passes through. It goes through the player harmlessly, unless they aimed at a
+## copy of themselves: that counts as a surface, and they shoot themselves in the back.
 ##
 ## With the x-ray on (hold X), the shot goes through the first wall and lands on what is behind it.
 ## Glass never stops a shot being aimed, but the beam still has to go round it.
@@ -14,14 +14,13 @@ const BeamPath = preload("res://scripts/beam_path.gd")
 const HUGE_AABB := AABB(Vector3.ONE * -200.0, Vector3.ONE * 400.0)
 const SIDES := 8  # of the beam's tube
 
-@export var beam_speed := 32.0     ## metres per second, in real time
+@export var default_beam_speed := 32.0  ## metres per second, in real time (level key "beam_speed")
 @export var fade_time := 0.4       ## seconds the beam lingers after reaching the gun
 @export var beam_radius := 0.07
+@export var tip_radius := 0.16     ## glowing ball at the front of the beam
 @export var aim_range := 45.0
 @export var draw_distance := 33.0  ## only draw the beam in copies whose centre is this close
-@export var hurt_radius := 0.3     ## a beam this close to the middle of the player's body kills them...
-@export var safe_length := 0.6     ## ...except for its last stretch, which always ends at the gun
-@export var death_delay := 0.35    ## seconds between being hit and dying, so you see what happened
+@export var death_delay := 0.35    ## seconds between shooting yourself and dying, so you see what happened
 @export var follow_length := 4.0   ## this much of the beam bends to stay on the moving gun
 
 var player    # set by main
@@ -30,6 +29,7 @@ var monsters  # set by main
 var enabled := false
 var aim := {}  # what a click would hit: {position, normal, through, self}, scene coords. Empty: nothing
 
+var beam_speed := 0.0
 var _search: BeamPath
 var _task := -1
 var _path := PackedVector3Array()
@@ -43,6 +43,9 @@ var _dying := -1.0     # seconds left to live once hit
 var _beam := ArrayMesh.new()
 var _beam_copies := MultiMesh.new()
 var _beam_mat := ShaderMaterial.new()
+var _near: Array[Transform3D] = []  # room copies the beam is drawn in
+var _tips := MultiMesh.new()        # one ball per copy
+var _tip_view := MultiMeshInstance3D.new()
 var _model: Node3D
 var _muzzle: Node3D
 var _core_mat: StandardMaterial3D
@@ -60,6 +63,17 @@ func _ready() -> void:
 	mmi.material_override = _beam_mat
 	mmi.custom_aabb = HUGE_AABB
 	add_child(mmi)
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 16
+	ball.rings = 8
+	_tips.transform_format = MultiMesh.TRANSFORM_3D
+	_tips.mesh = ball
+	_tip_view.multimesh = _tips
+	_tip_view.material_override = _flat(Color(0.85, 1.0, 1.0))
+	_tip_view.custom_aabb = HUGE_AABB
+	add_child(_tip_view)
 	_build_model()
 	_build_marker()
 
@@ -69,19 +83,21 @@ func _exit_tree() -> void:
 
 
 ## Call after the space has loaded a level, and again when the player respawns.
-func reset(on: bool) -> void:
+func reset(on: bool, speed: float = default_beam_speed) -> void:
 	enabled = on
+	beam_speed = speed
 	_drop_search()
 	_clear_beam()
 	_dying = -1.0
 	aim = {}
-	var near: Array[Transform3D] = []
+	_near.clear()
 	for g: Transform3D in (space.copies if on else []):
 		if g.origin.length() <= draw_distance:
-			near.append(g)
-	_beam_copies.instance_count = near.size()
-	for i in near.size():
-		_beam_copies.set_instance_transform(i, near[i])
+			_near.append(g)
+	_beam_copies.instance_count = _near.size()
+	_tips.instance_count = _near.size()
+	for i in _near.size():
+		_beam_copies.set_instance_transform(i, _near[i])
 	_update_view()
 
 
@@ -103,8 +119,7 @@ func fire() -> void:
 	impact = space.wrap_local(impact) * impact
 	_search = BeamPath.new(space.half, space.gens, space.solids())
 	_task = WorkerThreadPool.add_task(_search.solve.bind(impact, _muzzle_local()))
-	_at_self = aim["self"]
-	_kick = 1.0
+	_at_self = aim["self"]  # no kick yet: that comes when the beam arrives
 
 
 func _process(delta: float) -> void:
@@ -157,17 +172,6 @@ func _aim_at_self(found: Dictionary, start: Vector3, dir: Vector3) -> void:
 				found["self"] = true
 
 
-## Does this point of the beam lie inside the player's body?
-func _in_player(p: Vector3) -> bool:
-	var body: Transform3D = (space.W.affine_inverse() * player.global_transform).affine_inverse()
-	for g: Transform3D in space.copies:
-		var q := body * (g * p)
-		q.y = maxf(absf(q.y) - 0.4, 0.0)
-		if q.length() < hurt_radius:
-			return true
-	return false
-
-
 func _start_beam(path: PackedVector3Array) -> void:
 	_path = path
 	_lengths.clear()
@@ -187,7 +191,7 @@ func _advance_beam(delta: float) -> void:
 		_head = minf(_head + beam_speed * delta, total)
 		while _checked < _path.size() and _lengths[_checked] <= _head:
 			monsters.strike(_path[_checked])
-			if _dying < 0.0 and (_at_self or _lengths[_checked] < total - safe_length and _in_player(_path[_checked])):
+			if _dying < 0.0 and _at_self:
 				_dying = death_delay
 			_checked += 1
 		if _head >= total:
@@ -203,6 +207,7 @@ func _advance_beam(delta: float) -> void:
 func _clear_beam() -> void:
 	_path.clear()
 	_beam.clear_surfaces()
+	_tip_view.visible = false
 
 
 ## A tube along the path, rebuilt every frame so its end stays on the gun while the player moves.
@@ -237,6 +242,14 @@ func _draw_beam() -> void:
 	_beam.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_beam_mat.set_shader_parameter("head", _head)
 	_beam_mat.set_shader_parameter("fade", _fade)
+	# The ball leads the beam home. A big flash at the start would look like a shot landing there.
+	var at := clampi(_lengths.bsearch(_head), 1, points.size() - 1)
+	var along := inverse_lerp(_lengths[at - 1], _lengths[at], _head)
+	var size := tip_radius * _fade * (1.0 + 0.6 * maxf(1.0 - _head / 1.5, 0.0))
+	var ball := Transform3D(Basis.from_scale(Vector3.ONE * maxf(size, 0.001)), points[at - 1].lerp(points[at], along))
+	for i in _near.size():
+		_tips.set_instance_transform(i, _near[i] * ball)
+	_tip_view.visible = true
 
 
 ## Where the beam ends. Against a wall the muzzle pokes into it, so stop short on the player's side.
@@ -269,7 +282,7 @@ func _update_view() -> void:
 		var side := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
 		_marker.global_transform = Transform3D(Basis(side, n, side.cross(n)), aim["position"] + n * 0.03)
 	_model.position = Vector3(0.26, -0.22, -0.5 + 0.08 * _kick)
-	_core_mat.albedo_color = Color(0.25, 0.5, 0.6).lerp(Color(0.8, 1.0, 1.0), 1.0 if busy() else _kick)
+	_core_mat.albedo_color = Color(0.25, 0.5, 0.6).lerp(Color(0.8, 1.0, 1.0), _kick)
 	# The x-ray opens a hole in the wall towards whatever the shot would land on.
 	if shown and not aim.is_empty() and aim["through"]:
 		space.set_lens(aim["position"], aim["wall"], space.xray_amount())
