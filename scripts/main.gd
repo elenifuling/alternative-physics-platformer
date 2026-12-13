@@ -119,8 +119,6 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart"):
 		load_level(level_index)
-	elif event.is_action_pressed("xray"):
-		space.xray()
 	elif event.is_action_pressed("next_level"):
 		load_level(level_index + 1)
 

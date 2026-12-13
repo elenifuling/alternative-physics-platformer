@@ -22,7 +22,7 @@ signal wrapped(mirrored: bool)
 @export var goal_color := Color(1.0, 0.85, 0.1)
 @export var goal_size := 0.8
 @export var goal_reach := 1.2
-@export var xray_time := 2.5          ## seconds the goal flickers through walls (level start / X)
+@export var xray_time := 2.5          ## seconds the goal shows through walls at level start (X shows it for as long as it is held)
 @export var xray_fade_speed := 4.0   ## x-ray on/off blend per second
 @export var xray_start_delay := 0.6  ## level start: normal view this long before the x-ray kicks in
 @export var mover_solid_below := 0.15  ## movers are solid only at or below this world speed (see WorldClock)

@@ -55,6 +55,7 @@ static func all() -> Array[Dictionary]:
 		boomerang(),
 		round_the_glass(),
 		reverse_shot(),
+		long_way_home(),
 		# Rooms that turn
 		through_the_wall(),
 		send_the_crate(),
@@ -64,6 +65,7 @@ static func all() -> Array[Dictionary]:
 		gravity_shelf(),
 		# Finale
 		pendulum(),
+		full_circle(),
 		sandbox(),
 	]
 
@@ -429,6 +431,44 @@ static func reverse_shot() -> Dictionary:
 	lv["keys"] = ["aim_xray"]
 	lv["spawn"] = Vector3(4, -3.5, 5)
 	lv["goal"] = Vector3(5.5, -3.5, -5.5)
+	return lv
+
+
+## The gun and the torus. The wall has no gap this time, so the only way back to the gun is out of the
+## far door and in through the one on your side.
+static func long_way_home() -> Dictionary:
+	var lv := make("Long way home", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, [doorway(2, 5.0)]))
+	boxes.append([Vector3(0, 0, 0), Vector3(15, 9, 0.5), WALL_C])            # wall across z = 0, no gap
+	boxes.append([Vector3(-1.875, 0, -5.125), Vector3(11.25, 9, 4.75), WALL_C])  # leaves a lane behind it
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["gun"] = true
+	lv["beam_speed"] = 16.0  # slow enough to see which way it goes
+	lv["monsters"] = [[Vector3(0, -4.5, -1.5), 9.0]]
+	lv["spawn"] = Vector3(-1, -3.5, 4)
+	lv["goal"] = Vector3(-5.5, -3.5, -1.5)
+	return lv
+
+
+## Finale for the gun. The goal is at the end of a winding lane with a fast monster in every stretch.
+## But the last stretch is right behind you: x-ray the back wall and shoot into it, and the beam
+## winds all the way back through the maze, through every monster. (Clearing it lane by lane works too.)
+static func full_circle() -> Dictionary:
+	var lv := make("Full circle", ["shift", "shift", "shift"])
+	var boxes := full_floor()
+	boxes.append_array(shell(lv, []))
+	boxes.append([Vector3(1.25, 0, 2.25), Vector3(12.5, 9, 0.5), WALL_C])    # gap on the left...
+	boxes.append([Vector3(-1.25, 0, -0.75), Vector3(12.5, 9, 0.5), WALL_C])  # ...right...
+	boxes.append([Vector3(1.25, 0, -3.75), Vector3(12.5, 9, 0.5), WALL_C])   # ...and left again
+	lv["boxes"] = boxes
+	lv["haze"] = false
+	lv["gun"] = true
+	lv["beam_speed"] = 24.0
+	lv["monsters"] = [[Vector3(0, -4.5, 0.75), 9.0], [Vector3(0, -4.5, -2.25), 9.0], [Vector3(1, -4.5, -4.9), 9.0]]  # the last one stands where the beam cuts the corner
+	lv["spawn"] = Vector3(4, -3.5, 5)
+	lv["goal"] = Vector3(5.5, -3.5, -5.75)
 	return lv
 
 
