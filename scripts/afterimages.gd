@@ -56,6 +56,7 @@ func _process(_delta: float) -> void:
 	visible = _always or (space.xray_amount() > 0.3 and not player.in_intro())
 	transform = space.W
 	_material.set_shader_parameter("now", WorldClock.now)
+	_echoes.visible_instance_count = 0 if player.in_intro() else -1  # intro shows the home room only
 	var local := _player_local()
 	for k in _echoes.instance_count:
 		_echoes.set_instance_transform(k, space.copies[k + 1] * local)

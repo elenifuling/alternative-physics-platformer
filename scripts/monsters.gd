@@ -120,7 +120,11 @@ func _build(c: Creature) -> void:
 	c.mesh = MultiMesh.new()
 	c.mesh.transform_format = MultiMesh.TRANSFORM_3D
 	c.mesh.mesh = _monster_mesh
+	c.mesh.use_custom_data = true
+	c.mesh.use_colors = true  # without it, custom data turns the creature black in the Compatibility renderer
 	c.mesh.instance_count = space.copies.size()
+	for k in c.mesh.instance_count:
+		c.mesh.set_instance_color(k, Color.WHITE)
 	c.view = MultiMeshInstance3D.new()
 	c.view.multimesh = c.mesh
 	c.view.material_override = c.material
@@ -318,8 +322,17 @@ func _draw_creatures() -> void:
 		if c.dying >= 0.0:  # stretched thin, then gone
 			size = Vector3(1.0 - c.dying, 1.0 + c.dying * 1.5, 1.0 - c.dying).max(Vector3.ONE * 0.01)
 		var local := Transform3D(basis_local * Basis.from_scale(size), c.pos + Vector3.UP * (lift - CENTRE))
-		for k in space.copies.size():
-			c.mesh.set_instance_transform(k, space.copies[k] * local)
+		var near: int = space._nearest_copy(c.pos)
+		if player.in_intro():  # zoom-out shows the home room only
+			c.mesh.visible_instance_count = 1
+			c.mesh.set_instance_transform(0, space.copies[near] * local)
+			c.mesh.set_instance_custom_data(0, Color(1, 0, 0, 0))
+		else:
+			c.mesh.visible_instance_count = -1
+			for k in space.copies.size():
+				c.mesh.set_instance_transform(k, space.copies[k] * local)
+				c.mesh.set_instance_custom_data(k, Color(1.0 if k == near else 0.0, 0, 0, 0))
+		c.material.set_shader_parameter("xray", space.xray_amount())
 		c.silhouette.visible = space.xray_amount() > 0.0
 		c.silhouette.transform = space.copies[space._nearest_copy(c.pos)] * local
 		c.material.set_shader_parameter("turning",

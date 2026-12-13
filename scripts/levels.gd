@@ -22,7 +22,7 @@ extends RefCounted
 ## A monster with speed 0 stays put and plugs a corridor.
 ## "gun": true gives the player the reverse maglev gun (see reverse_gun.gd). "beam_speed" (m/s) slows its beam.
 ## "critters" is a list of floor positions of critters that are harmless from the start.
-## "show_player": true always draws the player in the neighbouring copies; "fog" sets the fog density.
+## "fog" sets the fog density.
 ## "keys" shows key prompts until the player has used them (names in key_prompts.gd).
 ## Jump clears ~1.2, so a 1.8 ledge needs a crate.
 
@@ -99,7 +99,6 @@ static func title() -> Dictionary:
 	]
 	lv.erase("goal")
 	lv["haze"] = false
-	lv["show_player"] = true
 	lv["critters"] = [Vector3(3, -4.5, 4.2)]
 	lv["crates"] = [Vector3(5.5, -4, 4)]
 	lv["keys"] = ["move", "look", "jump"]
@@ -183,7 +182,6 @@ static func pressure_plate() -> Dictionary:
 	lv["plates"] = [[Vector3(4, -4.5, 2), "a"]]
 	lv["crates"] = [Vector3(-4, -4, 2)]
 	lv["spawn"] = Vector3(-4, -3.5, 5)
-	lv["spawn_yaw"] = -90.0  # facing the glass: plate and door on the other side
 	lv["goal"] = Vector3(4, -3.5, -6)
 	return lv
 
@@ -220,11 +218,10 @@ static func through_the_wall() -> Dictionary:
 	boxes.append_array(shell(lv, [doorway(2, 0.0)]))
 	boxes.append([Vector3(0, -2.5, 0), Vector3(15, 4, 0.5), GLASS_C])       # glass, floor to y = -0.5
 	boxes.append([Vector3(0, 2.25, 0), Vector3(15, 5.5, 0.5), WALL_C])      # wall above it
-	boxes.append([Vector3(0, -3.6, 1.5), Vector3(4, 1.8, 2.5), LEDGE_C])
 	lv["boxes"] = boxes
 	lv["spawn"] = Vector3(0, -3.5, -2)
 	lv["spawn_yaw"] = 180.0
-	lv["goal"] = Vector3(0, -1.6, 1.2)
+	lv["goal"] = Vector3(0, -3.5, 1.5)
 	lv["crates"] = [Vector3(3, -4, -4)]
 	return lv
 
@@ -241,7 +238,7 @@ static func half_turn_drop() -> Dictionary:
 	lv["plates"] = [[Vector3(-4, -4.5, -4), "a"]]
 	lv["spawn"] = Vector3(0, -3.5, 2.5)
 	lv["spawn_yaw"] = 110.0  # facing the sealed tower; trapdoor and plate are behind you
-	lv["goal"] = Vector3(-6, -1.6, 4)
+	lv["goal"] = Vector3(-4, -3.5, 4)
 	lv["crates"] = [Vector3(4, -4, 0), Vector3(-4, -4, -1)]
 	return lv
 
@@ -253,7 +250,7 @@ static func quarter_turn_drop() -> Dictionary:
 	var lv := make("Quarter-turn drop", ["shift", "quarter", "shift"])
 	lv["boxes"] = boxes
 	lv["spawn"] = Vector3(-4, -3.5, 2.5)
-	lv["goal"] = Vector3(2, -1.6, -4)
+	lv["goal"] = Vector3(4, -3.5, -4)
 	lv["crates"] = [Vector3(-4, -4, 0)]
 	return lv
 
@@ -265,11 +262,10 @@ static func mirror_lane() -> Dictionary:
 	boxes.append([Vector3(0, -2.5, 0), Vector3(16, 4, 0.5), WALL_C])         # fence across z = 0
 	boxes.append([Vector3(0, -2.5, -4), Vector3(0.5, 4, 8), WALL_C])         # split the -z half...
 	boxes.append([Vector3(7.75, -2.5, -4), Vector3(0.5, 4, 8), WALL_C])      # ...also at the x seam
-	boxes.append([Vector3(4, -3.6, 1.5), Vector3(3, 1.8, 2.5), LEDGE_C])
 	var lv := make("Mirror lane", ["shift", "shift", "mirror"])
 	lv["boxes"] = boxes
 	lv["spawn"] = Vector3(-4, -3.5, -1)
-	lv["goal"] = Vector3(4, -1.6, 1.2)
+	lv["goal"] = Vector3(4, -3.5, 1.5)
 	lv["crates"] = [Vector3(-4, -4, -3)]
 	return lv
 
@@ -648,7 +644,7 @@ static func floor_with_hole(h: Vector2, size := 2.0) -> Array:
 	return out
 
 
-## 5x5 walled pen centred at (c.x, c.y) in xz, too tall to climb, with a 1.8 ledge along its -x side.
+## 5x5 walled pen centred at (c.x, c.y) in xz, too tall to climb.
 ## tall: walls go to the ceiling, so you can't see in.
 static func pen(c: Vector2, tall := false) -> Array:
 	var h := 9.5 if tall else 4.0
@@ -658,7 +654,6 @@ static func pen(c: Vector2, tall := false) -> Array:
 		[Vector3(c.x + 2.75, y, c.y), Vector3(0.5, h, 6), WALL_C],
 		[Vector3(c.x, y, c.y - 2.75), Vector3(5, h, 0.5), WALL_C],
 		[Vector3(c.x, y, c.y + 2.75), Vector3(5, h, 0.5), WALL_C],
-		[Vector3(c.x - 2, -3.6, c.y), Vector3(1, 1.8, 5), LEDGE_C],
 	]
 
 

@@ -134,12 +134,16 @@ func _on_button(action: String) -> void:
 func _spawn_player() -> void:
 	var lv := _level
 	player.reset(lv["spawn"])
-	# Seeing yourself from behind is the hint for how to deal with monsters.
-	# With the gun, those copies are something you can shoot.
-	_afterimages.reset(player.ftl_enabled or lv.has("monsters") or lv.has("gun") or lv.has("show_player"))
+	# Seeing yourself from behind is the hint for how to deal with monsters, so it is on in every level
+	# (it used to be only FTL / monsters / gun levels). With the gun, those copies are something you can shoot.
+	_afterimages.reset(true)
 	_monsters.reset(lv.get("monsters", []), lv.get("critters", []))
 	_gun.reset(lv.get("gun", false), lv.get("beam_speed", _gun.default_beam_speed))
-	player.look(deg_to_rad(lv.get("spawn_yaw", 0.0)), 0.0)
+	# No explicit spawn_yaw: face the goal (yaw and a little pitch), so the orb is in view at the start.
+	var to_goal: Vector3 = lv.get("goal", lv["spawn"]) - lv["spawn"]
+	var flat := Vector2(to_goal.x, to_goal.z).length()
+	var yaw := rad_to_deg(atan2(-to_goal.x, -to_goal.z)) if flat > 0.1 else 0.0
+	player.look(deg_to_rad(lv.get("spawn_yaw", yaw)), clampf(atan2(to_goal.y, maxf(flat, 0.1)), -0.5, 0.6))
 
 
 ## Back to the spawn without reloading the level or replaying the intro.
