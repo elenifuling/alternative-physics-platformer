@@ -69,7 +69,6 @@ static func all() -> Array[Dictionary]:
 		# Open space: no floor, no walls, floating platforms
 		bottomless(),
 		button_below(),
-		underside(),
 		crates_dont_flip(),
 		left_hand(),
 		wall_is_the_floor(),
@@ -610,24 +609,6 @@ static func button_below() -> Dictionary:
 	lv["haze"] = false
 	lv["spawn"] = Vector3(5.5, -3.7, 5.0)
 	lv["goal"] = Vector3(5.5, 1.0, 6.05)
-	return lv
-
-
-## The x walls are a half-turn about x: you come out at height -y and depth -z, still falling room-down.
-## Ahead (east) are stepping stones with a gap too wide to jump, so trying it just drops you. The way is
-## BACK: walk west off the start platform, cross the west wall at floor level, and you come out near the
-## ceiling on the east side, onto the goal ledge.
-static func underside() -> Dictionary:
-	var lv := make("Height swap", ["half", "shift", "shift"], OPEN)
-	lv["boxes"] = [
-		plat(-8, 2, -6, -1, -4.5), plat(6.5, 8, -6, -1, -4.5),  # start platform, far stone (gap 4.5)
-		plat(1, 8, 0, 7, 2.5),                                   # goal ledge, up by the ceiling
-	]
-	lv["haze"] = false
-	lv["kill_y"] = -5.2  # falling off the east end restarts; walking back is the way
-	lv["spawn"] = Vector3(0.5, -3.7, -3.5)
-	lv["spawn_yaw"] = -90.0
-	lv["goal"] = Vector3(3.5, 3.3, 3.5)
 	return lv
 
 
