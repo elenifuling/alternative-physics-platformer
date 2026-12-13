@@ -1,8 +1,8 @@
 extends Node3D
 ## The reverse maglev gun (level key "gun"). Click a surface: the beam starts at the impact point and
 ## finds its own way back to the gun, round walls and through the gluings (see beam_path.gd). It
-## destroys every monster it passes through, and kills the player if it comes through them from behind.
-## A copy of the player counts as a surface: aim at one and you shoot yourself in the back.
+## destroys every monster it passes through. It goes through the player harmlessly, unless they aimed at a
+## copy of themselves: that counts as a surface, and they shoot themselves in the back.
 ##
 ## With the x-ray on (hold X), the shot goes through the first wall and lands on what is behind it.
 ## Glass never stops a shot being aimed, but the beam still has to go round it.
@@ -20,9 +20,7 @@ const SIDES := 8  # of the beam's tube
 @export var tip_radius := 0.16     ## glowing ball at the front of the beam
 @export var aim_range := 45.0
 @export var draw_distance := 33.0  ## only draw the beam in copies whose centre is this close
-@export var hurt_radius := 0.3     ## a beam this close to the middle of the player's body kills them...
-@export var safe_length := 0.6     ## ...except for its last stretch, which always ends at the gun
-@export var death_delay := 0.35    ## seconds between being hit and dying, so you see what happened
+@export var death_delay := 0.35    ## seconds between shooting yourself and dying, so you see what happened
 @export var follow_length := 4.0   ## this much of the beam bends to stay on the moving gun
 
 var player    # set by main
@@ -174,17 +172,6 @@ func _aim_at_self(found: Dictionary, start: Vector3, dir: Vector3) -> void:
 				found["self"] = true
 
 
-## Does this point of the beam lie inside the player's body?
-func _in_player(p: Vector3) -> bool:
-	var body: Transform3D = (space.W.affine_inverse() * player.global_transform).affine_inverse()
-	for g: Transform3D in space.copies:
-		var q := body * (g * p)
-		q.y = maxf(absf(q.y) - 0.4, 0.0)
-		if q.length() < hurt_radius:
-			return true
-	return false
-
-
 func _start_beam(path: PackedVector3Array) -> void:
 	_path = path
 	_lengths.clear()
@@ -204,7 +191,7 @@ func _advance_beam(delta: float) -> void:
 		_head = minf(_head + beam_speed * delta, total)
 		while _checked < _path.size() and _lengths[_checked] <= _head:
 			monsters.strike(_path[_checked])
-			if _dying < 0.0 and (_at_self or _lengths[_checked] < total - safe_length and _in_player(_path[_checked])):
+			if _dying < 0.0 and _at_self:
 				_dying = death_delay
 			_checked += 1
 		if _head >= total:

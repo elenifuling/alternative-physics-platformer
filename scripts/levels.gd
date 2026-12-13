@@ -413,7 +413,7 @@ static func round_the_glass() -> Dictionary:
 	lv["beam_speed"] = 12.0
 	lv["monsters"] = [[Vector3(1, -4.5, -1.5), 0.0]]
 	lv["spawn"] = Vector3(6, -3.5, 6)
-	lv["spawn_yaw"] = 20.0  # monster and goal in view. From this side the beam comes back from the front
+	lv["spawn_yaw"] = 20.0  # monster and goal in view
 	lv["goal"] = Vector3(5.5, -3.5, -1.5)
 	return lv
 
