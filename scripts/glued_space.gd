@@ -641,7 +641,7 @@ func to_local_room(p: Vector3) -> Vector3:
 
 
 func at_goal(p: Vector3) -> bool:
-	return to_local_room(p).distance_to(level["goal"]) < goal_reach
+	return level.has("goal") and to_local_room(p).distance_to(level["goal"]) < goal_reach
 
 
 func _apply_w() -> void:
@@ -699,7 +699,8 @@ func _build_room_mesh() -> ArrayMesh:
 	for b: Array in level["boxes"]:
 		if (b[2] as Color).a >= 1.0:
 			_add_box(st, b[0], b[1], b[2])
-	_add_box(st, level["goal"], Vector3.ONE * goal_size, goal_color)
+	if level.has("goal"):
+		_add_box(st, level["goal"], Vector3.ONE * goal_size, goal_color)
 	for a in (3 if show_edges else 0):
 		for s1 in [-1.0, 1.0]:
 			for s2 in [-1.0, 1.0]:
@@ -749,7 +750,7 @@ func _build_xray() -> void:
 	_xray_mat.render_priority = 10
 	_xray_mat.albedo_color = goal_color
 	_xray = Node3D.new()
-	_xray.position = level["goal"]
+	_xray.position = level.get("goal", Vector3.DOWN * 1000.0)  # no goal: nothing to point at
 	for sz: Vector3 in [Vector3.ONE * goal_size * 1.15, Vector3.ONE * goal_size * 1.8]:  # core + halo
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -759,7 +760,11 @@ func _build_xray() -> void:
 		_xray.add_child(mi)
 	_visual_root.add_child(_xray)
 	_xray_amt = 0.0
-	xray(xray_start_delay)
+	if level.has("goal"):
+		xray(xray_start_delay)
+	else:
+		_xray_left = 0.0
+		_xray_wait = 0.0
 
 
 func _halo_mat() -> StandardMaterial3D:

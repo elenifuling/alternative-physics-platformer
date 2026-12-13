@@ -78,7 +78,7 @@ func _ready() -> void:
 
 
 ## Call after the space has loaded a level, and again when the player respawns.
-func reset(entries: Array) -> void:
+func reset(entries: Array, critters: Array = []) -> void:
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -94,6 +94,12 @@ func reset(entries: Array) -> void:
 		c.pos = c.post
 		_build(c)
 		creatures.append(c)
+	for p: Vector3 in critters:
+		var c := Creature.new()
+		c.pos = p + Vector3.UP * CENTRE
+		_build(c)
+		creatures.append(c)
+		_turn(c)
 	_draw_creatures()
 
 
