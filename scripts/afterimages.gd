@@ -11,7 +11,7 @@ const HUGE_AABB := AABB(Vector3.ONE * -200.0, Vector3.ONE * 400.0)
 @export var spacing := 1.6         ## metres travelled between afterimages
 @export var lifetime := 0.5        ## world seconds: 10 real seconds at 5% world speed
 @export var max_images := 48
-@export var draw_distance := 33.0  ## only draw in copies whose centre is this close
+@export var draw_distance := 33.0  ## only leave afterimages in copies whose centre is this close
 
 var player  # set by main
 var space   # GluedSpace, set by main
@@ -49,7 +49,7 @@ func reset(always: bool) -> void:
 	_images.instance_count = 0
 	_images.instance_count = max_images * _copies.size()
 	_images.visible_instance_count = 0
-	_echoes.instance_count = maxi(_copies.size() - 1, 0)
+	_echoes.instance_count = space.copies.size() - 1  # every copy but home
 
 
 func _process(_delta: float) -> void:
@@ -58,7 +58,7 @@ func _process(_delta: float) -> void:
 	_material.set_shader_parameter("now", WorldClock.now)
 	var local := _player_local()
 	for k in _echoes.instance_count:
-		_echoes.set_instance_transform(k, _copies[k + 1] * local)
+		_echoes.set_instance_transform(k, space.copies[k + 1] * local)
 
 
 func _physics_process(delta: float) -> void:
