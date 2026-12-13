@@ -75,7 +75,6 @@ static func all() -> Array[Dictionary]:
 		corner_to_corner(),
 		whole_cube(),
 		# Toys from every part
-		sandbox(),
 	]
 
 
@@ -514,37 +513,6 @@ static func full_circle() -> Dictionary:
 	lv["monsters"] = [[Vector3(0, -4.5, 0.75), 9.0], [Vector3(0, -4.5, -2.25), 9.0], [Vector3(1, -4.5, -4.9), 9.0]]  # the last one stands where the beam cuts the corner
 	lv["spawn"] = Vector3(4, -3.5, 5)
 	lv["goal"] = Vector3(5.5, -3.5, -5.75)
-	return lv
-
-
-## A bigger room with a bit of everything. Floor and ceiling are a half-turn, so the hole drops you
-## at (-x, -z); z is a mirror, so walking through it swaps left and right; x is a plain loop to run in.
-static func sandbox() -> Dictionary:
-	var lv := make("Sandbox", ["shift", "half", "mirror"], Vector3(20, 10, 20))
-	lv["boxes"] = [
-		[Vector3(-2.5, -4.75, 0), Vector3(15, 0.5, 20), FLOOR_C],            # floor, hole at (6, -5)
-		[Vector3(8.5, -4.75, 0), Vector3(3, 0.5, 20), FLOOR_C],
-		[Vector3(6, -4.75, -8), Vector3(2, 0.5, 4), FLOOR_C],
-		[Vector3(6, -4.75, 3), Vector3(2, 0.5, 14), FLOOR_C],
-		[Vector3(-4, -2, -7.5), Vector3(4, 5, 4), LEDGE_C],                  # tower for the lift, top y = 0.5
-		[Vector3(-6, -2.5, -1.5), Vector3(5, 4, 0.5), WALL_C],               # something to shoot through
-		[Vector3(4.25, -2.5, 1.5), Vector3(0.5, 4, 1), GLASS_C],             # monster cage, door on the left
-		[Vector3(4.25, -2.5, 4.5), Vector3(0.5, 4, 1), GLASS_C],
-		[Vector3(4.25, -1, 3), Vector3(0.5, 1, 2), GLASS_C],
-		[Vector3(8.75, -2.5, 3), Vector3(0.5, 4, 4), GLASS_C],
-		[Vector3(6.5, -2.5, 0.75), Vector3(5, 4, 0.5), GLASS_C],
-		[Vector3(6.5, -2.5, 5.25), Vector3(5, 4, 0.5), GLASS_C],
-	]
-	lv["haze"] = false
-	lv["ftl"] = true
-	lv["gun"] = true
-	lv["doors"] = [[Vector3(4.25, -3, 3), Vector3(0.5, 3, 2), "a"]]
-	lv["plates"] = [[Vector3(0, -4.5, 3), "a"]]
-	lv["crates"] = [Vector3(-2, -4, 1), Vector3(2, -4, -2)]
-	lv["movers"] = [[Vector3(-0.4, -4.6, -7.5), Vector3(3, 0.4, 3), Vector3(0, 5, 0), 0.2, MOVER_C]]
-	lv["monsters"] = [[Vector3(6.5, -4.5, 3), 4.0], [Vector3(-3.5, -4.5, -3.6), 0.0]]  # caged, and a target
-	lv["spawn"] = Vector3(-2, -3.5, 6)
-	lv["goal"] = Vector3(-4.5, 1.5, -7.5)
 	return lv
 
 
