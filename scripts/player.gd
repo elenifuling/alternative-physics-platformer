@@ -108,9 +108,14 @@ func look(yaw: float, pitch: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.is_pressed():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event.is_action_pressed("ui_cancel") and in_intro():
+		_intro.kill()  # Esc during the zoom-out skips it and the x-ray (mouse stays captured)
+		_set_intro(0.0)
+		space.set_home_only(false)
+		space.xray(0.0, 0.0)  # ...and ends the start-of-level x-ray too
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not in_intro():
 		var mm := event as InputEventMouseMotion
 		look(-mm.relative.x * mouse_sensitivity, -mm.relative.y * mouse_sensitivity)
 

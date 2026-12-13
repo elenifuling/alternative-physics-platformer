@@ -87,9 +87,9 @@ func load_level(i: int) -> void:
 func _spawn_player() -> void:
 	var lv := _levels[level_index]
 	player.reset(lv["spawn"])
-	# Seeing yourself from behind is the hint for how to deal with monsters.
-	# With the gun, those copies are something you can shoot.
-	_afterimages.reset(player.ftl_enabled or lv.has("monsters") or lv.has("gun"))
+	# Seeing yourself from behind is the hint for how to deal with monsters, so it is on in every level
+	# (it used to be only FTL / monsters / gun levels). With the gun, those copies are something you can shoot.
+	_afterimages.reset(true)
 	_monsters.reset(lv.get("monsters", []))
 	_gun.reset(lv.get("gun", false), lv.get("beam_speed", _gun.default_beam_speed))
 	# No explicit spawn_yaw: face the goal (yaw and a little pitch), so the orb is in view at the start.
