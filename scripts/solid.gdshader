@@ -61,7 +61,8 @@ float sight_cone(vec3 p, vec3 cam, vec3 target, float end_radius, float keep_rad
 
 void fragment() {
 	vec3 base = COLOR.rgb;
-	if (tex_mix > 0.0 && COLOR.a > 0.995 && COLOR.a < 0.9965) {  // crates have alpha 0.99 (see _build_crate_mesh): not textured
+	// Vertex alpha has 8 bits: 1.0 stays 1.0, 0.998 arrives as 0.996 and 0.99 as 0.988.
+	if (tex_mix > 0.0 && COLOR.a > 0.998) {  // crates have alpha 0.99 (see _build_crate_mesh): not textured
 		vec3 t;
 		if (abs(local_n.y) > 0.5) {
 			vec2 uv = local_pos.xz * tex_scale;
@@ -72,7 +73,7 @@ void fragment() {
 		}
 		base = mix(base, base * t * tex_brightness, tex_mix);
 	}
-	if (tex_mix > 0.0 && COLOR.a >= 0.9965 && COLOR.a < 0.9995) {  // rock: triplanar, same on every face
+	if (tex_mix > 0.0 && COLOR.a > 0.995 && COLOR.a <= 0.998) {  // rock: triplanar, same on every face
 		vec3 w = pow(abs(local_n), vec3(4.0));
 		w /= w.x + w.y + w.z + 1e-4;
 		vec3 t = texture(rock_tex, local_pos.zy * 0.2).rgb * w.x + texture(rock_tex, local_pos.xz * 0.2).rgb * w.y

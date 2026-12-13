@@ -8,6 +8,7 @@ const Monsters = preload("res://scripts/monsters.gd")
 const ReverseGun = preload("res://scripts/reverse_gun.gd")
 const KeyPrompts = preload("res://scripts/key_prompts.gd")
 const Signs = preload("res://scripts/signs.gd")
+const Ending = preload("res://scripts/ending.gd")
 const FtlHud = preload("res://scenes/ftl_hud.tscn")
 
 @export var start_level := -1  ## -1 is the title screen
@@ -18,10 +19,13 @@ const FtlHud = preload("res://scenes/ftl_hud.tscn")
 @onready var space = $GluedSpace
 @onready var player = $Player
 
-var level_index := 0  # -1 on the title screen
+const TITLE := -1
+const ENDING := -2
+var level_index := 0  # or TITLE or ENDING
 var _level: Dictionary  # the one being played
 var _environment: Environment
 var _signs: Node3D
+var _ending: Node3D
 var _levels: Array[Dictionary]
 var _hud: Label
 var _ftl_hud: CanvasLayer
@@ -72,13 +76,24 @@ func _ready() -> void:
 	_prompts.player = player
 	_prompts.gun = _gun
 	add_child(_prompts)
+	_ending = Ending.new()
+	_ending.player = player
+	_ending.space = space
+	_ending.afterimages = _afterimages
+	_ending.monsters = _monsters
+	_ending.environment = _environment
+	_ending.keycap = _prompts._keycap("Space")
+	_ending.finished.connect(load_title)
+	add_child(_ending)
 	_ftl_hud = FtlHud.instantiate()
 	_ftl_hud.drive = player.drive
 	add_child(_ftl_hud)
 	_levels = Levels.all()
 	var args := _user_args()
 	var first := int(args.get("level", start_level))
-	if first < 0:
+	if first == ENDING:
+		load_ending()
+	elif first < 0:
 		load_title()
 	else:
 		load_level(first)
@@ -93,8 +108,15 @@ func load_level(i: int) -> void:
 
 
 func load_title() -> void:
-	level_index = -1
+	level_index = TITLE
 	_start(Levels.title())
+
+
+func load_ending() -> void:
+	level_index = ENDING
+	_start(Levels.ending())
+	_death_fade.color.a = 1.0
+	create_tween().tween_property(_death_fade, "color:a", 0.0, 1.5)
 
 
 func _start(lv: Dictionary) -> void:
@@ -105,15 +127,19 @@ func _start(lv: Dictionary) -> void:
 	player.ftl_enabled = lv.get("ftl", false)
 	_spawn_player()
 	_ftl_hud.visible = player.ftl_enabled
+	player.collision_mask = 0 if lv.has("ending") else 1  # nothing stops this fall
 	_prompts.reset(lv.get("keys", []))
+	_ending.reset(lv.has("ending"))
 
 
-## The last level leads back to the title.
+## The last level leads to the ending, and that back to the title.
 func _next_level() -> void:
-	if level_index + 1 < _levels.size():
+	if level_index == ENDING:
+		load_title()
+	elif level_index + 1 < _levels.size():
 		load_level(level_index + 1)
 	else:
-		load_title()
+		load_ending()
 
 
 func _on_button(action: String) -> void:
