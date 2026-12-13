@@ -7,9 +7,10 @@ const Afterimages = preload("res://scripts/afterimages.gd")
 const Monsters = preload("res://scripts/monsters.gd")
 const ReverseGun = preload("res://scripts/reverse_gun.gd")
 const KeyPrompts = preload("res://scripts/key_prompts.gd")
+const Signs = preload("res://scripts/signs.gd")
 const FtlHud = preload("res://scenes/ftl_hud.tscn")
 
-@export var start_level := 0
+@export var start_level := -1  ## -1 is the title screen
 @export var background := Color(0.06, 0.07, 0.11)
 @export var fog_density := 0.045
 @export var death_fade_time := 0.6  ## seconds to fade back in from black after dying
@@ -17,7 +18,10 @@ const FtlHud = preload("res://scenes/ftl_hud.tscn")
 @onready var space = $GluedSpace
 @onready var player = $Player
 
-var level_index := 0
+var level_index := 0  # -1 on the title screen
+var _level: Dictionary  # the one being played
+var _environment: Environment
+var _signs: Node3D
 var _levels: Array[Dictionary]
 var _hud: Label
 var _ftl_hud: CanvasLayer
@@ -59,6 +63,11 @@ func _ready() -> void:
 	_gun.monsters = _monsters
 	_gun.hit_player.connect(_die)
 	add_child(_gun)
+	_signs = Signs.new()
+	_signs.player = player
+	_signs.space = space
+	_signs.pressed.connect(_on_button)
+	add_child(_signs)
 	_prompts = KeyPrompts.new()
 	_prompts.player = player
 	_prompts.gun = _gun
@@ -68,32 +77,70 @@ func _ready() -> void:
 	add_child(_ftl_hud)
 	_levels = Levels.all()
 	var args := _user_args()
-	load_level(int(args.get("level", start_level)))
+	var first := int(args.get("level", start_level))
+	if first < 0:
+		load_title()
+	else:
+		load_level(first)
 	if args.has("shot"):
 		_screenshot(args)
 
 
 func load_level(i: int) -> void:
 	level_index = posmod(i, _levels.size())
-	var lv := _levels[level_index]
+	_start(_levels[level_index])
+	player.play_intro(space.xray_start_delay, space.xray_time)
+
+
+func load_title() -> void:
+	level_index = -1
+	_start(Levels.title())
+
+
+func _start(lv: Dictionary) -> void:
+	_level = lv
+	_environment.fog_density = lv.get("fog", fog_density)
 	space.load_level(lv)
+	_signs.reset(lv.get("signs", []), lv.get("buttons", []))
 	player.ftl_enabled = lv.get("ftl", false)
 	_spawn_player()
 	_ftl_hud.visible = player.ftl_enabled
 	_prompts.reset(lv.get("keys", []))
-	player.play_intro(space.xray_start_delay, space.xray_time)
+
+
+## The last level leads back to the title.
+func _next_level() -> void:
+	if level_index + 1 < _levels.size():
+		load_level(level_index + 1)
+	else:
+		load_title()
+
+
+func _on_button(action: String) -> void:
+	var fade := create_tween()
+	fade.tween_property(_death_fade, "color:a", 1.0, 0.35)
+	await fade.finished
+	if action == "exit" and not OS.has_feature("web"):
+		get_tree().quit()
+		return
+	if action == "exit":  # a web page can't be closed from here: hand back the mouse
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		load_title()
+	else:
+		load_level(0)
+	create_tween().tween_property(_death_fade, "color:a", 0.0, death_fade_time)
 
 
 func _spawn_player() -> void:
-	var lv := _levels[level_index]
+	var lv := _level
 	player.reset(lv["spawn"])
 	# Seeing yourself from behind is the hint for how to deal with monsters, so it is on in every level
 	# (it used to be only FTL / monsters / gun levels). With the gun, those copies are something you can shoot.
 	_afterimages.reset(true)
-	_monsters.reset(lv.get("monsters", []))
+	_monsters.reset(lv.get("monsters", []), lv.get("critters", []))
 	_gun.reset(lv.get("gun", false), lv.get("beam_speed", _gun.default_beam_speed))
 	# No explicit spawn_yaw: face the goal (yaw and a little pitch), so the orb is in view at the start.
-	var to_goal: Vector3 = lv["goal"] - lv["spawn"]
+	var to_goal: Vector3 = lv.get("goal", lv["spawn"]) - lv["spawn"]
 	var flat := Vector2(to_goal.x, to_goal.z).length()
 	var yaw := rad_to_deg(atan2(-to_goal.x, -to_goal.z)) if flat > 0.1 else 0.0
 	player.look(deg_to_rad(lv.get("spawn_yaw", yaw)), clampf(atan2(to_goal.y, maxf(flat, 0.1)), -0.5, 0.6))
@@ -114,19 +161,23 @@ func _physics_process(_delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	if space.at_goal(player.global_position):
-		load_level(level_index + 1)
+		_next_level()
+	_hud.visible = level_index >= 0
 	_hud.text = "%d/%d  %s%s\nR restart · N skip · Esc release mouse" % [
-		level_index + 1, _levels.size(), _levels[level_index]["name"],
+		level_index + 1, _levels.size(), _level["name"],
 		"   [world mirrored]" if space.is_mirrored() else ""]
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart"):
-		load_level(level_index)
+		if level_index < 0:
+			load_title()
+		else:
+			load_level(level_index)
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_T:
 		print("textures: ", space.cycle_textures())
 	elif event.is_action_pressed("next_level"):
-		load_level(level_index + 1)
+		_next_level()
 
 
 func _setup_input() -> void:
@@ -148,6 +199,7 @@ func _setup_input() -> void:
 
 func _setup_environment() -> void:
 	var env := Environment.new()
+	_environment = env
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = background
 	env.fog_enabled = true

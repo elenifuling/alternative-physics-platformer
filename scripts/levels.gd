@@ -21,6 +21,8 @@ extends RefCounted
 ## That only works below 6 m/s, so a faster one needs FTL first. Critters go and sit on plates.
 ## A monster with speed 0 stays put and plugs a corridor.
 ## "gun": true gives the player the reverse maglev gun (see reverse_gun.gd). "beam_speed" (m/s) slows its beam.
+## "critters" is a list of floor positions of critters that are harmless from the start.
+## "fog" sets the fog density.
 ## "keys" shows key prompts until the player has used them (names in key_prompts.gd).
 ## Jump clears ~1.2, so a 1.8 ledge needs a crate.
 
@@ -68,6 +70,41 @@ static func all() -> Array[Dictionary]:
 		# Toys from every part
 		sandbox(),
 	]
+
+
+# --- Title screen ------------------------------------------------------------------------------
+
+## The menu is a level: a small island in a void that loops in every direction, so there is another
+## island above, below and all around. Jump on a button to choose. See signs.gd. It has no goal.
+static func title() -> Dictionary:
+	var lv := make("", ["shift", "shift", "shift"], Vector3(30, 20, 30))
+	var rock := Color(0.3, 0.32, 0.45)
+	lv["boxes"] = [
+		[Vector3(0, -4.75, 0), Vector3(15, 0.5, 15), FLOOR_C],
+		[Vector3(0, -5.5, 0), Vector3(12, 1, 12), rock],                     # underside, seen from below
+		[Vector3(0.5, -6.6, -0.5), Vector3(8, 1.2, 8), rock.darkened(0.15)],
+		[Vector3(0, -7.9, 0), Vector3(4, 1.4, 4), rock.darkened(0.3)],
+		[Vector3(-3.4, -4.05, -1), Vector3(3, 0.9, 3), WALL_C],              # button blocks
+		[Vector3(3.4, -4.05, -1), Vector3(3, 0.9, 3), WALL_C],
+		[Vector3(-6.6, -3, -6.6), Vector3(0.8, 3, 0.8), LEDGE_C],            # posts under the title
+		[Vector3(6.6, -3, -6.6), Vector3(0.8, 3, 0.8), LEDGE_C],
+	]
+	lv["signs"] = [
+		["ALTERNATIVE", Vector3(0, 2.1, -7), 1.7, Color(1.0, 0.8, 0.35)],
+		["PHYSICS", Vector3(0, -0.3, -7), 1.7, Color(0.95, 0.5, 0.75)],
+	]
+	lv["buttons"] = [
+		["PLAY", Vector3(-3.4, -3.6, -1), "play", Color(0.35, 0.9, 0.55)],
+		["EXIT", Vector3(3.4, -3.6, -1), "exit", Color(0.95, 0.4, 0.4)],
+	]
+	lv.erase("goal")
+	lv["haze"] = false
+	lv["critters"] = [Vector3(3, -4.5, 4.2)]
+	lv["crates"] = [Vector3(5.5, -4, 4)]
+	lv["keys"] = ["move", "look", "jump"]
+	lv["fog"] = 0.026  # see more islands
+	lv["spawn"] = Vector3(0, -3.5, 6)
+	return lv
 
 
 # --- Level drafts -------------------------------------------------------------------------------

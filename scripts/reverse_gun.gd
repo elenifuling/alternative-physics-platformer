@@ -102,7 +102,7 @@ func reset(on: bool, speed: float = default_beam_speed) -> void:
 
 
 func busy() -> bool:
-	return _task >= 0 or not _path.is_empty()
+	return _search != null or not _path.is_empty()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -118,8 +118,19 @@ func fire() -> void:
 	var impact: Vector3 = space.to_local_room(aim["position"] + aim["normal"] * 0.05)
 	impact = space.wrap_local(impact) * impact
 	_search = BeamPath.new(space.half, space.gens, space.solids())
-	_task = WorkerThreadPool.add_task(_search.solve.bind(impact, _muzzle_local()))
 	_at_self = aim["self"]  # no kick yet: that comes when the beam arrives
+	if OS.has_feature("threads"):
+		_task = WorkerThreadPool.add_task(_search.solve.bind(impact, _muzzle_local()))
+	else:
+		_solve_in_slices(_search, impact, _muzzle_local())
+
+
+func _solve_in_slices(search: BeamPath, impact: Vector3, gun: Vector3) -> void:
+	search.tree = get_tree()
+	await search.solve(impact, gun)
+	if search == _search:  # not dropped by a reset in the meantime
+		_start_beam(search.result)
+		_search = null
 
 
 func _process(delta: float) -> void:

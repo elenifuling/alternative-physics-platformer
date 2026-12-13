@@ -646,7 +646,7 @@ func to_local_room(p: Vector3) -> Vector3:
 
 
 func at_goal(p: Vector3) -> bool:
-	return to_local_room(p).distance_to(level["goal"]) < goal_reach
+	return level.has("goal") and to_local_room(p).distance_to(level["goal"]) < goal_reach
 
 
 func _apply_w() -> void:
@@ -772,6 +772,8 @@ var _xray_amt := 0.0
 
 ## The goal is a glowing orb (orb.gdshader), one billboard per room copy.
 func _build_orbs() -> void:
+	if not level.has("goal"):
+		return
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	quad.custom_aabb = AABB(Vector3.ONE * -3.0, Vector3.ONE * 6.0)
@@ -801,7 +803,7 @@ func _build_xray() -> void:
 	_xray_mat.set_shader_parameter("strength", 0.0)
 	_xray_mat.set_shader_parameter("ring", 1.0)
 	_xray = Node3D.new()
-	_xray.position = level["goal"]
+	_xray.position = level.get("goal", Vector3.DOWN * 1000.0)  # no goal: nothing to point at
 	var mi := MeshInstance3D.new()
 	var bm := QuadMesh.new()
 	bm.size = Vector2.ONE
@@ -811,7 +813,11 @@ func _build_xray() -> void:
 	_xray.add_child(mi)
 	_visual_root.add_child(_xray)
 	_xray_amt = 0.0
-	xray(xray_start_delay)
+	if level.has("goal"):
+		xray(xray_start_delay)
+	else:
+		_xray_left = 0.0
+		_xray_wait = 0.0
 
 
 func xray_amount() -> float:

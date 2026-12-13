@@ -22,7 +22,7 @@ Things we noticed or put off, so they don't get lost. Nothing here is decided. D
 
 ## Whole game
 
-- **An ending.** After the last level comes the old sandbox, then the game starts over.
+- **An ending.** After the last level comes the sandbox, then the title screen again. Nothing says "you finished". The title's `signs.gd` can be reused for it.
 - **Sound.** There is none yet. First candidates: FTL charge-up, black hole hum, critter squeak, gun.
 
 ## Known bugs

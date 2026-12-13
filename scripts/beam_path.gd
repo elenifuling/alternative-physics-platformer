@@ -1,7 +1,7 @@
 extends RefCounted
 ## Finds the route a reverse-gun beam takes: shortest way through open space from the impact point
 ## back to the gun, through the gluings if that is shorter. Works on plain data, so it is safe to run
-## on a worker thread.
+## on a worker thread. Without threads (web builds), set `tree`: the search then spreads over several frames.
 ##
 ## Everything is room-local. The result is continuous: the gun's end is in the home room, and the
 ## impact end may lie in a neighbouring copy's coordinates.
@@ -11,6 +11,10 @@ const BODY := 0.2        ## the beam never gets closer to a wall than this
 const COMFORT := 0.65    ## and prefers to stay this far away, which makes it swing wide round corners
 const COMFORT_COST := 12 ## extra cost per cell inside the comfort zone (a straight step costs 10)
 
+const SLICE_USEC := 4000  ## search time per frame when there are no threads
+
+var tree: SceneTree
+var _slice_end := 0
 var result := PackedVector3Array()  # impact first, gun last; empty if there is no way through
 var _half: Vector3
 var _dims: Vector3i
@@ -27,6 +31,7 @@ func _init(half: Vector3, gens: Array[Transform3D], solids: Array[AABB]) -> void
 
 
 func solve(impact: Vector3, gun: Vector3) -> void:
+	_slice_end = Time.get_ticks_usec() + SLICE_USEC
 	_fill()
 	# An open cell near each end, as a point that may lie just across a seam.
 	var gun_side := _open_point_near(gun)
@@ -37,7 +42,7 @@ func solve(impact: Vector3, gun: Vector3) -> void:
 	var impact_wrap := _wrap(impact_side)
 	var from := _cell_at(gun_wrap * gun_side)
 	var to := _cell_at(impact_wrap * impact_side)
-	var parents := _search(from, to)
+	var parents: PackedInt32Array = await _search(from, to)
 	if parents.is_empty():
 		return
 	# Cells from the impact back to the gun, then walk the other way to unfold the seams.
@@ -52,7 +57,17 @@ func solve(impact: Vector3, gun: Vector3) -> void:
 		points.append(frame * _centre(cells[i]))
 	points.append(frame * impact_wrap * impact)
 	points.reverse()
-	result = _smooth(_straighten(points))
+	var straight: PackedVector3Array = await _straighten(points)
+	result = _smooth(straight)
+
+
+func _out_of_time() -> bool:
+	return tree != null and Time.get_ticks_usec() > _slice_end
+
+
+func _next_frame() -> void:
+	await tree.process_frame
+	_slice_end = Time.get_ticks_usec() + SLICE_USEC
 
 
 ## Dijkstra outwards from the gun, with whole-number costs in buckets. Returns each cell's parent.
@@ -82,6 +97,8 @@ func _search(from: int, to: int) -> PackedInt32Array:
 				continue
 			if cell == to:
 				return parents
+			if _out_of_time():
+				await _next_frame()
 			var at := _coords(cell)
 			for s in steps.size():
 				var next := at + steps[s]
@@ -127,6 +144,8 @@ func _straighten(points: PackedVector3Array) -> PackedVector3Array:
 		var j := points.size() - 1
 		while j > i + 1 and not _clear(points[i], points[j], points[0], points[-1]):
 			j -= 1
+			if _out_of_time():
+				await _next_frame()
 		out.append(points[j])
 		i = j
 	return out
