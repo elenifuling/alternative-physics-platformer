@@ -92,7 +92,11 @@ func _spawn_player() -> void:
 	_afterimages.reset(player.ftl_enabled or lv.has("monsters") or lv.has("gun"))
 	_monsters.reset(lv.get("monsters", []))
 	_gun.reset(lv.get("gun", false), lv.get("beam_speed", _gun.default_beam_speed))
-	player.look(deg_to_rad(lv.get("spawn_yaw", 0.0)), 0.0)
+	# No explicit spawn_yaw: face the goal (yaw and a little pitch), so the orb is in view at the start.
+	var to_goal: Vector3 = lv["goal"] - lv["spawn"]
+	var flat := Vector2(to_goal.x, to_goal.z).length()
+	var yaw := rad_to_deg(atan2(-to_goal.x, -to_goal.z)) if flat > 0.1 else 0.0
+	player.look(deg_to_rad(lv.get("spawn_yaw", yaw)), clampf(atan2(to_goal.y, maxf(flat, 0.1)), -0.5, 0.6))
 
 
 ## Back to the spawn without reloading the level or replaying the intro.

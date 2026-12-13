@@ -145,7 +145,6 @@ static func pressure_plate() -> Dictionary:
 	lv["plates"] = [[Vector3(4, -4.5, 2), "a"]]
 	lv["crates"] = [Vector3(-4, -4, 2)]
 	lv["spawn"] = Vector3(-4, -3.5, 5)
-	lv["spawn_yaw"] = -90.0  # facing the glass: plate and door on the other side
 	lv["goal"] = Vector3(4, -3.5, -6)
 	return lv
 
