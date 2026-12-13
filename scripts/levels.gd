@@ -81,9 +81,9 @@ static func title() -> Dictionary:
 	var rock := Color(0.3, 0.32, 0.45)
 	lv["boxes"] = [
 		[Vector3(0, -4.75, 0), Vector3(15, 0.5, 15), FLOOR_C],
-		[Vector3(0, -5.5, 0), Vector3(12, 1, 12), rock],                     # underside, seen from below
-		[Vector3(0.5, -6.6, -0.5), Vector3(8, 1.2, 8), rock.darkened(0.15)],
-		[Vector3(0, -7.9, 0), Vector3(4, 1.4, 4), rock.darkened(0.3)],
+		[Vector3(0, -5.5, 0), Vector3(12, 1, 12), rock, "rock"],           # underside, seen from below
+		[Vector3(0.5, -6.6, -0.5), Vector3(8, 1.2, 8), rock.darkened(0.15), "rock"],
+		[Vector3(0, -7.9, 0), Vector3(4, 1.4, 4), rock.darkened(0.3), "rock"],
 		[Vector3(-3.4, -4.05, -1), Vector3(3, 0.9, 3), WALL_C],              # button blocks
 		[Vector3(3.4, -4.05, -1), Vector3(3, 0.9, 3), WALL_C],
 		[Vector3(-6.6, -3, -6.6), Vector3(0.8, 3, 0.8), LEDGE_C],            # posts under the title
