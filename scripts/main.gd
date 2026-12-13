@@ -114,7 +114,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart"):
 		load_level(level_index)
 	elif event.is_action_pressed("xray"):
-		space.xray()
+		space.xray(0.0, space.xray_press_time)
 	elif event.is_action_pressed("next_level"):
 		load_level(level_index + 1)
 

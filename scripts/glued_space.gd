@@ -23,7 +23,8 @@ signal wrapped(mirrored: bool)
 @export var goal_size := 0.8
 @export var goal_reach := 1.2
 @export var xray_time := 2.5          ## seconds the goal flickers through walls (level start / X)
-@export var xray_fade_speed := 4.0   ## x-ray on/off blend per second
+@export var xray_press_time := 1.25  ## seconds the X key's x-ray lasts (level start uses xray_time)
+@export var xray_fade_speed := 4.0  ## x-ray on/off blend per second
 @export var xray_start_delay := 0.6  ## level start: normal view this long before the x-ray kicks in
 @export var mover_solid_below := 0.15  ## movers are solid only at or below this world speed (see WorldClock)
 @export var rod_thickness := 0.15
@@ -780,9 +781,9 @@ func set_lens(target: Vector3, wall: AABB, amount: float) -> void:
 	_solid_mat.set_shader_parameter("lens", amount)
 
 
-func xray(delay := 0.0) -> void:
+func xray(delay := 0.0, time := -1.0) -> void:
 	_xray_wait = delay
-	_xray_left = xray_time
+	_xray_left = xray_time if time < 0.0 else time
 
 
 func _process(delta: float) -> void:
