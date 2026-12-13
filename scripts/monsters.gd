@@ -66,6 +66,7 @@ class Creature:
 
 var player  # set by main
 var space   # GluedSpace, set by main
+var critters_follow := true  # off in the ending
 var creatures: Array[Creature] = []
 var _monster_mesh: ArrayMesh = CreatureMesh.monster()
 var _critter_mesh: ArrayMesh = CreatureMesh.critter()
@@ -240,7 +241,7 @@ func _move(c: Creature, goal: Vector3, delta: float) -> void:
 		var angle := c.facing.signed_angle_to(want, Vector3.UP)
 		var step := turn_speed * WorldClock.scaled(delta)
 		c.facing = c.facing.rotated(Vector3.UP, clampf(angle, -step, step)).normalized()
-		speed = critter_speed if c.is_critter else c.speed
+		speed = (critter_speed if critters_follow else 0.0) if c.is_critter else c.speed
 	c.fall = 0.0 if c.body.is_on_floor() else maxf(c.fall - gravity * WorldClock.scaled(delta), -30.0)
 	# Move in the copy nearest the player, then bring the position home.
 	var frame := _frame(c)

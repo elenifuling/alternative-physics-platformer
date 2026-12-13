@@ -22,7 +22,7 @@ Things we noticed or put off, so they don't get lost. Nothing here is decided. D
 
 ## Whole game
 
-- **An ending.** After the last level comes the sandbox, then the title screen again. Nothing says "you finished". The title's `signs.gd` can be reused for it.
+- **Credits.** The ending says "Thanks for playing", but names nobody. Add names and the sources of textures (Poly Haven) in `ending.gd`.
 - **Sound.** There is none yet. First candidates: FTL charge-up, black hole hum, critter squeak, gun.
 
 ## Known bugs
