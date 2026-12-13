@@ -126,10 +126,10 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and v_up < 0.0:
 		v_up = 0.0
 	v_up = maxf(v_up - gravity_strength * delta, -max_fall_speed)
-	if is_on_floor() and Input.is_action_just_pressed("jump"):
+	if is_on_floor() and Input.is_action_just_pressed("jump") and not in_intro():
 		v_up = jump_velocity
 
-	var input := Input.get_vector("left", "right", "forward", "back")
+	var input := Vector2.ZERO if in_intro() else Input.get_vector("left", "right", "forward", "back")  # no flying during the zoom-out
 	var dir := global_basis.x * input.x + global_basis.z * input.y
 	dir -= up * dir.dot(up)
 	if dir.length() > 1.0:
