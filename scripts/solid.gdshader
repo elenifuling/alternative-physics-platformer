@@ -28,7 +28,7 @@ uniform sampler2D floor_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D wall_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D ceil_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D device_tex : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D rock_tex : source_color, repeat_enable, filter_linear_mipmap;  // vertex alpha 0.998: every face
+uniform sampler2D rock_tex : source_color, repeat_enable, filter_linear_mipmap;  // vertex alpha 0.998 (-> 0.996): every face
 uniform sampler2D crate_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform float crate_brightness = 2.2;  // crates: vertex alpha 0.99
 uniform vec3 device_glow : source_color = vec3(0.2, 0.9, 1.0);  // plates + doors: one shared look (vertex alpha < 0.985)
@@ -61,7 +61,8 @@ float sight_cone(vec3 p, vec3 cam, vec3 target, float end_radius, float keep_rad
 
 void fragment() {
 	vec3 base = COLOR.rgb;
-	if (tex_mix > 0.0 && COLOR.a > 0.995 && (COLOR.a < 0.9965 || COLOR.a >= 0.9995)) {  // room geometry (alpha 1; 0.998 is rock). crates have alpha 0.99 (see _build_crate_mesh): not textured
+	// Vertex alpha has 8 bits: 1.0 stays 1.0, 0.998 (rock) arrives as 0.996 and 0.99 (crates) as 0.988.
+	if (tex_mix > 0.0 && COLOR.a > 0.998) {  // room geometry: crates have alpha 0.99 (see _build_crate_mesh): not textured
 		vec3 t;
 		if (abs(local_n.y) > 0.5) {
 			vec2 uv = local_pos.xz * tex_scale;
@@ -72,7 +73,7 @@ void fragment() {
 		}
 		base = mix(base, base * t * tex_brightness, tex_mix);
 	}
-	if (tex_mix > 0.0 && COLOR.a >= 0.9965 && COLOR.a < 0.9995) {  // rock: triplanar, same on every face
+	if (tex_mix > 0.0 && COLOR.a > 0.995 && COLOR.a <= 0.998) {  // rock: triplanar, same on every face
 		vec3 w = pow(abs(local_n), vec3(4.0));
 		w /= w.x + w.y + w.z + 1e-4;
 		vec3 t = texture(rock_tex, local_pos.zy * 0.2).rgb * w.x + texture(rock_tex, local_pos.xz * 0.2).rgb * w.y
