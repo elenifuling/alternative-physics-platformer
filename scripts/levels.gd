@@ -59,7 +59,6 @@ static func all() -> Array[Dictionary]:
 		reverse_shot(),
 		long_way_home(),
 		# Rooms that turn
-		through_the_wall(),
 		send_the_crate(),
 		half_turn_drop(),
 		quarter_turn_drop(),
@@ -67,6 +66,15 @@ static func all() -> Array[Dictionary]:
 		gravity_shelf(),
 		# Finale
 		full_circle(),
+		# Open space: no floor, no walls, floating platforms
+		bottomless(),
+		button_below(),
+		underside(),
+		crates_dont_flip(),
+		left_hand(),
+		wall_is_the_floor(),
+		corner_to_corner(),
+		whole_cube(),
 		# Toys from every part
 		sandbox(),
 	]
@@ -230,22 +238,6 @@ static func send_the_crate() -> Dictionary:
 	return lv
 
 
-## A glass wall splits the room: you see the goal but can't reach it. You start facing it;
-## crate and portal are behind you.
-static func through_the_wall() -> Dictionary:
-	var lv := make("Through the wall", ["shift", "shift", "shift"])
-	var boxes := full_floor()
-	boxes.append_array(shell(lv, [doorway(2, 0.0)]))
-	boxes.append([Vector3(0, -2.5, 0), Vector3(15, 4, 0.5), GLASS_C])       # glass, floor to y = -0.5
-	boxes.append([Vector3(0, 2.25, 0), Vector3(15, 5.5, 0.5), WALL_C])      # wall above it
-	lv["boxes"] = boxes
-	lv["spawn"] = Vector3(0, -3.5, -2)
-	lv["spawn_yaw"] = 180.0
-	lv["goal"] = Vector3(0, -3.5, 1.5)
-	lv["crates"] = [Vector3(3, -4, -4)]
-	return lv
-
-
 ## The sealed tower is only open to the sky. A trapdoor (held open by the plate) drops you in:
 ## the half-turn floor brings you down at (-x, -z). Needs one crate on the plate, one dropped.
 static func half_turn_drop() -> Dictionary:
@@ -265,13 +257,12 @@ static func half_turn_drop() -> Dictionary:
 
 ## Same idea, quarter turn: falling through (x, z) lands at (-z, x).
 static func quarter_turn_drop() -> Dictionary:
-	var boxes := floor_with_hole(Vector2(-4, -4))
+	var boxes := floor_with_holes([Vector2(-4, -4), Vector2(0, 4), Vector2(-5, 2), Vector2(5, 4), Vector2(2, 0)])
 	boxes.append_array(pen(Vector2(4, -4)))
 	var lv := make("Quarter-turn drop", ["shift", "quarter", "shift"])
 	lv["boxes"] = boxes
 	lv["spawn"] = Vector3(-4, -3.5, 2.5)
 	lv["goal"] = Vector3(4, -3.5, -4)
-	lv["crates"] = [Vector3(-4, -4, 0)]
 	return lv
 
 
@@ -558,6 +549,189 @@ static func sandbox() -> Dictionary:
 	return lv
 
 
+# --- Open space ---------------------------------------------------------------------------------
+## No shell, no floor: floating platforms in a taller room, so falling just loops. "haze" is off
+## (open on every side). Platform tops are the heights you stand on; standing centre = top + 1.
+const OPEN := Vector3(16, 12, 16)
+const RED_C := Color(0.95, 0.6, 0.6)
+const BLUE_C := Color(0.6, 0.7, 1.0)
+
+
+## Slab with its top at `top`, spanning x0..x1 and z0..z1.
+static func plat(x0: float, x1: float, z0: float, z1: float, top: float, col := FLOOR_C) -> Array:
+	return [Vector3((x0 + x1) / 2.0, top - 0.25, (z0 + z1) / 2.0), Vector3(x1 - x0, 0.5, z1 - z0), col]
+
+
+## Glass corridor along x on a ledge whose top is `top`, centred on z = zc, with a lid, so nothing can be
+## dropped into it from above (the floor loops, so you could otherwise fall in from the top). The open
+## end is x0; put doors across it. Inner width 2, inner height 2.7.
+static func corridor(x0: float, x1: float, zc: float, top: float) -> Array:
+	var h := 2.7
+	var cy := top + h / 2.0
+	var len := x1 - x0
+	return [
+		[Vector3((x0 + x1) / 2.0, cy, zc + 1.25), Vector3(len, h, 0.5), GLASS_C],
+		[Vector3((x0 + x1) / 2.0, cy, zc - 1.25), Vector3(len, h, 0.5), GLASS_C],
+		[Vector3(x1 + 0.25, cy, zc), Vector3(0.5, h, 3.0), GLASS_C],
+		[Vector3((x0 + x1 + 0.5) / 2.0, top + h + 0.25, zc), Vector3(len + 0.5, 0.5, 3.0), GLASS_C],
+	]
+
+
+## Floor and ceiling are one plain loop. The goal hangs in the air over the start platform: climb the
+## staircase round the room and jump at it, or step off the edge and fall in from above.
+static func bottomless() -> Dictionary:
+	var lv := make("Bottomless", ["shift", "shift", "shift"], OPEN)
+	lv["boxes"] = [
+		plat(-6.5, -3.5, 2.5, 5.5, -4.5), plat(-2, 1, 4, 7, -3.5), plat(2, 5, 1, 4, -2.5),
+		plat(2, 5, -4, -1, -1.5), plat(-2.5, 0.5, -6.5, -3.5, -0.5), plat(-7, -4, -4.5, -1.5, 0.5),
+		plat(-7, -4, 0, 3, 1.5),
+	]
+	lv["haze"] = false
+	lv["spawn"] = Vector3(-5, -3.5, 4)
+	lv["goal"] = Vector3(-5, 3.0, 4)
+	return lv
+
+
+## Half-turn floor again. Fall off the start platform's east edge and you land on the crate's platform.
+## Push the crate off its east edge: it lands on the plate by the start. The plate opens the lid on the
+## glass tube over the goal, and the way into the tube is falling from the crate platform's north edge.
+static func button_below() -> Dictionary:
+	var lv := make("Button below", ["shift", "half", "shift"], OPEN)
+	var boxes := [plat(1.5, 7, 3, 7, -4.5), plat(-8, -3.5, -6.5, -3, -4.5), plat(3.5, 7.5, 4.1, 8, 0.0)]
+	for w: Array in [  # glass tube, 3 x 2.9 inside, round (5.5, 6.05)
+		[Vector3(3.75, 1.5, 6.05), Vector3(0.5, 3, 3.9)], [Vector3(7.25, 1.5, 6.05), Vector3(0.5, 3, 3.9)],
+		[Vector3(5.5, 1.5, 4.35), Vector3(3, 3, 0.5)], [Vector3(5.5, 1.5, 7.75), Vector3(3, 3, 0.5)],
+	]:
+		boxes.append([w[0], w[1], GLASS_C])
+	lv["boxes"] = boxes
+	lv["doors"] = [[Vector3(5.5, 3.25, 6.05), Vector3(3, 0.5, 2.9), "a"]]
+	lv["plates"] = [[Vector3(2.8, -4.5, 5.0), "a"]]
+	lv["crates"] = [Vector3(-5.5, -4, -5)]
+	lv["haze"] = false
+	lv["spawn"] = Vector3(5.5, -3.7, 5.0)
+	lv["goal"] = Vector3(5.5, 1.0, 6.05)
+	return lv
+
+
+## The x walls are a half-turn about x: you come out at height -y and depth -z, still falling room-down.
+## Ahead (east) are stepping stones with a gap too wide to jump, so trying it just drops you. The way is
+## BACK: walk west off the start platform, cross the west wall at floor level, and you come out near the
+## ceiling on the east side, onto the goal ledge.
+static func underside() -> Dictionary:
+	var lv := make("Height swap", ["half", "shift", "shift"], OPEN)
+	lv["boxes"] = [
+		plat(-8, 2, -6, -1, -4.5), plat(6.5, 8, -6, -1, -4.5),  # start platform, far stone (gap 4.5)
+		plat(1, 8, 0, 7, 2.5),                                   # goal ledge, up by the ceiling
+	]
+	lv["haze"] = false
+	lv["kill_y"] = -5.2  # falling off the east end restarts; walking back is the way
+	lv["spawn"] = Vector3(0.5, -3.7, -3.5)
+	lv["spawn_yaw"] = -90.0
+	lv["goal"] = Vector3(3.5, 3.3, 3.5)
+	return lv
+
+
+## A crate goes through the half-turn too: it comes out near the ceiling and drops onto the plate up on
+## the goal ledge, which opens the gate across it. Push the crate east off the start platform, then follow.
+static func crates_dont_flip() -> Dictionary:
+	var lv := make("Lifted crate", ["half", "shift", "shift"], OPEN)
+	var boxes := [plat(0, 8, -6, -1, -4.5), plat(-8, -1, 0, 7, 2.5)]
+	boxes.append_array(corridor(-4.5, -1.5, 3.5, 2.5))
+	lv["boxes"] = boxes
+	lv["doors"] = [[Vector3(-4.25, 3.85, 3.5), Vector3(0.5, 2.7, 2.0), "a"]]
+	lv["plates"] = [[Vector3(-6.0, 2.5, 3.5), "a"]]
+	lv["crates"] = [Vector3(4, -4, -3.5)]
+	lv["haze"] = false
+	lv["spawn"] = Vector3(1.5, -3.7, -3.5)
+	lv["spawn_yaw"] = -90.0
+	lv["goal"] = Vector3(-2.3, 3.3, 3.5)
+	return lv
+
+
+## z is a mirror, so the red lane and the blue lane are one long lane: go off the north end of one and
+## you are at the south end of the other. Crate 1 on plate a opens the bridge. Crate 2 has to go
+## round the mirror to land on plate b, and that opens the cage round the goal.
+static func left_hand() -> Dictionary:
+	var lv := make("Left hand", ["shift", "shift", "mirror"], OPEN)
+	var boxes := [
+		plat(-5.5, -2, -8, 8, -4.5, RED_C), plat(2, 5.5, -8, 8, -4.5, BLUE_C), plat(-2, 2, -1.5, 1.5, -4.5),
+	]
+	for w: Array in [  # cage round the goal (4, -5.5): door b on the north face
+		[Vector3(2.75, -3, -5.5), Vector3(0.5, 3, 2.5)], [Vector3(5.25, -3, -5.5), Vector3(0.5, 3, 2.5)],
+		[Vector3(4, -3, -6.75), Vector3(2, 3, 0.5)], [Vector3(4, -1.25, -5.5), Vector3(2.5, 0.5, 2.5)],
+	]:
+		boxes.append([w[0], w[1], GLASS_C])
+	lv["boxes"] = boxes
+	lv["doors"] = [[Vector3(0, -3, 0), Vector3(0.5, 3, 3), "a"], [Vector3(4, -3, -4.25), Vector3(2, 3, 0.5), "b"]]
+	lv["plates"] = [[Vector3(-4, -4.5, -1.3), "a"], [Vector3(-4, -4.5, -6.9), "b"]]
+	lv["crates"] = [Vector3(-4, -4, -3.3), Vector3(4, -4, 3)]
+	lv["haze"] = false
+	lv["spawn"] = Vector3(-4, -3.5, -5.0)
+	lv["spawn_yaw"] = 180.0
+	lv["goal"] = Vector3(4, -3.5, -5.5)
+	return lv
+
+
+## The x walls are a quarter turn (the room is square in y and z): you come out at height -z, so where
+## you cross decides how high you arrive. The goal is on the top ledge, which needs a high arrival; a
+## middle crossing lands on the lower ledge and you climb the steps. Cross too low and you fall out.
+static func wall_is_the_floor() -> Dictionary:
+	var lv := make("Wall is the floor", ["quarter", "shift", "shift"], Vector3(16, 12, 12))
+	lv["boxes"] = [
+		plat(-4, 8, -3.5, 3.5, -4.5), plat(-8, -1, -5.5, -2.5, -1.0), plat(-8, -1, -5.5, -2.5, 2.0),
+		plat(-8, -6.5, -2, -0.5, 0.0), plat(-5, -3.5, -2, -0.5, 1.0),
+	]
+	lv["haze"] = false
+	lv["spawn"] = Vector3(4, -3.7, 0)
+	lv["spawn_yaw"] = -90.0
+	lv["goal"] = Vector3(-4, 2.8, -4.0)
+	return lv
+
+
+## Half-turn on x and a mirror on z. The goal ledge is up near the ceiling and a gate shuts it. Push the
+## crate north along the lane: through the mirror it comes out on the far platform, onto the plate. Follow
+## it, jump back over to the lane, and cross the east end: you come out high, on the ledge, past the plate.
+static func corner_to_corner() -> Dictionary:
+	var lv := make("Corner to corner", ["half", "shift", "mirror"], OPEN)
+	var boxes := [
+		plat(0, 6, -8, 8, -4.5), plat(6, 8, -6, -1, -4.5), plat(-6, -2, -8, -4, -4.5), plat(-8, -1, 0, 7, 2.5),
+	]
+	boxes.append_array(corridor(-4.5, -1.5, 3.5, 2.5))
+	lv["boxes"] = boxes
+	lv["doors"] = [[Vector3(-4.25, 3.85, 3.5), Vector3(0.5, 2.7, 2.0), "a"]]
+	lv["plates"] = [[Vector3(-4, -4.5, -6.2), "a"]]
+	lv["crates"] = [Vector3(4, -4, 2)]
+	lv["haze"] = false
+	lv["spawn"] = Vector3(4, -3.7, -1.5)
+	lv["spawn_yaw"] = 180.0
+	lv["goal"] = Vector3(-2.3, 3.3, 3.5)
+	return lv
+
+
+## Everything together. Two crates, two plates, two gates in a row on the goal ledge. Crate 1 goes off
+## the west edge and falls onto plate a up above. Crate 2 goes north through the mirror onto plate b.
+## Then cross the east end and walk through both gates.
+static func whole_cube() -> Dictionary:
+	var lv := make("The whole cube", ["half", "shift", "mirror"], OPEN)
+	var boxes := [
+		plat(0, 6, -8, 8, -4.5), plat(6, 8, -6, -1, -4.5), plat(-6, -2, -8, -4, -4.5),
+		plat(-2, 2, -6, -1, 3.5), plat(-8, -1, 0, 7, 2.5),
+	]
+	boxes.append_array(corridor(-6.5, -1.5, 3.5, 2.5))
+	lv["boxes"] = boxes
+	lv["doors"] = [
+		[Vector3(-6.25, 3.85, 3.5), Vector3(0.5, 2.7, 2.0), "a"],
+		[Vector3(-4.25, 3.85, 3.5), Vector3(0.5, 2.7, 2.0), "b"],
+	]
+	lv["plates"] = [[Vector3(-0.9, 3.5, -3.5), "a"], [Vector3(-4, -4.5, -6.2), "b"]]
+	lv["crates"] = [Vector3(3, -4, -3.5), Vector3(4, -4, 2)]
+	lv["haze"] = false
+	lv["spawn"] = Vector3(4, -3.7, -1.5)
+	lv["spawn_yaw"] = 180.0
+	lv["goal"] = Vector3(-2.5, 3.3, 3.5)
+	return lv
+
+
 # --- Building blocks ----------------------------------------------------------------------------
 
 ## Solid outer walls on the x and z faces (0.5 thick, floor to ceiling), with walk-through portals.
@@ -661,6 +835,17 @@ static func floor_with_hole(h: Vector2, size := 2.0) -> Array:
 		if w > 0.0 and d > 0.0:
 			out.append([Vector3((piece[0] + piece[1]) / 2.0, -4.75, (piece[2] + piece[3]) / 2.0),
 				Vector3(w, 0.5, d), FLOOR_C])
+	return out
+
+
+## Floor with several 2x2 holes (centres in xz). Only the hole at (-4, -4) in Quarter-turn drop is the way.
+static func floor_with_holes(holes: Array) -> Array:
+	var pieces := [Rect2(-8, -8, 16, 16)]
+	for h: Vector2 in holes:
+		pieces = _subtract(pieces, Rect2(h.x - 1.0, h.y - 1.0, 2.0, 2.0))
+	var out := []
+	for r: Rect2 in pieces:
+		out.append([Vector3(r.get_center().x, -4.75, r.get_center().y), Vector3(r.size.x, 0.5, r.size.y), FLOOR_C])
 	return out
 
 

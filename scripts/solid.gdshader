@@ -61,7 +61,7 @@ float sight_cone(vec3 p, vec3 cam, vec3 target, float end_radius, float keep_rad
 
 void fragment() {
 	vec3 base = COLOR.rgb;
-	if (tex_mix > 0.0 && COLOR.a > 0.995 && COLOR.a < 0.9965) {  // crates have alpha 0.99 (see _build_crate_mesh): not textured
+	if (tex_mix > 0.0 && COLOR.a > 0.995 && (COLOR.a < 0.9965 || COLOR.a >= 0.9995)) {  // room geometry (alpha 1; 0.998 is rock). crates have alpha 0.99 (see _build_crate_mesh): not textured
 		vec3 t;
 		if (abs(local_n.y) > 0.5) {
 			vec2 uv = local_pos.xz * tex_scale;
