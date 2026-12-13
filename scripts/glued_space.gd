@@ -29,7 +29,7 @@ signal wrapped(mirrored: bool)
 @export var rod_thickness := 0.15
 @export var rod_color := Color(0.75, 0.75, 0.85)
 @export var crate_size := 1.0
-@export var crate_color := Color(0.85, 0.55, 0.25)
+@export var crate_color := Color(0.8, 0.88, 0.95)
 @export var crate_push_speed := 3.0
 @export var crate_gravity := 20.0
 @export var crate_max_fall := 30.0
@@ -120,6 +120,9 @@ func load_level(lv: Dictionary) -> void:
 
 	_solid_mat = ShaderMaterial.new()
 	_solid_mat.shader = preload("res://scripts/solid.gdshader")
+	_solid_mat.set_shader_parameter("device_tex", load(TEX_DIR + "plastered_wall_04.jpg"))
+	_solid_mat.set_shader_parameter("crate_tex", load(TEX_DIR + "painted_metal_shutter.jpg"))
+	cycle_textures(0)
 	var mesh := _build_room_mesh()
 	_visual_root = Node3D.new()
 	add_child(_visual_root)
@@ -136,6 +139,7 @@ func load_level(lv: Dictionary) -> void:
 	_haze_mat = ShaderMaterial.new()
 	_haze_mat.shader = preload("res://scripts/haze.gdshader")
 	_haze_mat.set_shader_parameter("opacity", haze_opacity)
+	_haze_mat.render_priority = -1  # before orbs and glass; with depth writes (haze.gdshader) so a far orb is hidden by haze in front, not by haze behind it
 	set_haze(haze_style)
 	var haze := _build_haze_mesh()
 	for g in (copies if lv.get("haze", true) else []):  # level key "haze": false = clear openings
@@ -177,13 +181,13 @@ func load_level(lv: Dictionary) -> void:
 		_body_copy.append(i)
 
 	for d: Array in _doors:
-		_door_vis.append(_copies_mmi(_box_mesh(d[0], d[1], door_color)))
+		_door_vis.append(_copies_mmi(_box_mesh(d[0], d[1], Color(1, 1, 1, DEVICE_A))))
 		_door_closed.append(true)
 	for pl: Array in _plates:
 		var top: Vector3 = pl[0]
 		var sz := Vector3(plate_size, 0.12, plate_size)
-		var up := _copies_mmi(_box_mesh(top + Vector3(0, 0.06, 0), sz, plate_color))
-		var down := _copies_mmi(_box_mesh(top + Vector3(0, 0.01, 0), sz, plate_on_color))
+		var up := _copies_mmi(_box_mesh(top + Vector3(0, 0.06, 0), sz, Color(1, 1, 1, DEVICE_A)))
+		var down := _copies_mmi(_box_mesh(top + Vector3(0, 0.01, 0), sz, Color(1, 1, 1, DEVICE_ON_A)))
 		down.visible = false
 		_plate_vis.append([up, down])
 
@@ -720,11 +724,8 @@ func _build_room_mesh() -> ArrayMesh:
 			_add_box(gst, b[0], b[1] - Vector3.ONE * 0.02, b[2])
 			any_glass = true
 	if any_glass:
-		var gmat := StandardMaterial3D.new()
-		gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		gmat.vertex_color_use_as_albedo = true
-		gmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var gmat := ShaderMaterial.new()
+		gmat.shader = preload("res://scripts/glass.gdshader")
 		gst.set_material(gmat)
 		gst.commit(mesh)
 	return mesh
@@ -733,8 +734,37 @@ func _build_room_mesh() -> ArrayMesh:
 ## X-ray: solid.gdshader tints the level / opens a see-through cone to the home copy's goal, and
 ## the goal itself glows on top of everything. Plays at level start; hold X for more.
 var _solid_mat: ShaderMaterial
+
+## Poly Haven texture sets for [floor, wall, ceiling]. T key cycles through them (set 0 = flat colours).
+const TEX_DIR := "res://assets/tex/"
+const DEVICE_A := 0.98     ## vertex alpha that tells solid.gdshader "plate/door" (idle); DEVICE_ON_A = pressed (brighter rim)
+const DEVICE_ON_A := 0.97
+const TEX_SETS := [
+	[],
+	["interior_tiles", "white_stucco_02", "white_stucco"],
+	["terrazzo_tiles", "white_stucco", "white_stucco_02"],
+	["concrete_floor_worn_001", "plaster_grey_04", "concrete_wall_003"],
+	["marble_01", "marble_01", "marble_01"],
+	["slate_floor_02", "rock_wall_08", "concrete_wall_008"],
+]
+var _tex_set := 1
+
+func cycle_textures(step := 1) -> String:
+	_tex_set = (_tex_set + step) % TEX_SETS.size()
+	var set: Array = TEX_SETS[_tex_set]
+	var ok := not set.is_empty()
+	if ok:
+		var names := ["floor_tex", "wall_tex", "ceil_tex"]
+		for i in 3:
+			var path: String = TEX_DIR + set[i] + ".jpg"
+			if ResourceLoader.exists(path):
+				_solid_mat.set_shader_parameter(names[i], load(path))
+			else:
+				ok = false  # not imported yet: click into the Godot editor once
+	_solid_mat.set_shader_parameter("tex_mix", 1.0 if ok else 0.0)
+	return "flat" if set.is_empty() else str(set)
 var _xray: Node3D
-var _xray_mat: StandardMaterial3D
+var _xray_mat: ShaderMaterial
 var _xray_left := 0.0
 var _xray_wait := 0.0
 var _xray_amt := 0.0
@@ -761,32 +791,27 @@ func _build_orbs() -> void:
 
 
 func _build_xray() -> void:
-	_xray_mat = StandardMaterial3D.new()
-	_xray_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_xray_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_xray_mat.no_depth_test = true
-	_xray_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# The x-ray goal is the same orb, drawn through walls (orb.gdshader with depth test off).
+	var sh := (preload("res://scripts/orb.gdshader") as Shader).duplicate() as Shader
+	sh.code = sh.code.replace("fog_disabled;", "fog_disabled, depth_test_disabled;")
+	_xray_mat = ShaderMaterial.new()
+	_xray_mat.shader = sh
 	_xray_mat.render_priority = 10
-	_xray_mat.albedo_color = goal_color
+	_xray_mat.set_shader_parameter("quad_size", goal_size * 3.75)
+	_xray_mat.set_shader_parameter("strength", 0.0)
+	_xray_mat.set_shader_parameter("ring", 1.0)
 	_xray = Node3D.new()
 	_xray.position = level["goal"]
-	for sz: Vector3 in [Vector3.ONE * goal_size * 1.15, Vector3.ONE * goal_size * 1.8]:  # core + halo
-		var mi := MeshInstance3D.new()
-		var bm := SphereMesh.new()
-		bm.radius = sz.x / 2.0
-		bm.height = sz.x
-		mi.mesh = bm
-		mi.material_override = _xray_mat if _xray.get_child_count() == 0 else _halo_mat()
-		_xray.add_child(mi)
+	var mi := MeshInstance3D.new()
+	var bm := QuadMesh.new()
+	bm.size = Vector2.ONE
+	bm.custom_aabb = AABB(Vector3.ONE * -3.0, Vector3.ONE * 6.0)
+	mi.mesh = bm
+	mi.material_override = _xray_mat
+	_xray.add_child(mi)
 	_visual_root.add_child(_xray)
 	_xray_amt = 0.0
 	xray(xray_start_delay)
-
-
-func _halo_mat() -> StandardMaterial3D:
-	var m := _xray_mat.duplicate() as StandardMaterial3D
-	m.render_priority = 9
-	return m
 
 
 func xray_amount() -> float:
@@ -820,24 +845,88 @@ func _process(delta: float) -> void:
 	_xray.visible = _xray_amt > 0.0
 	_solid_mat.set_shader_parameter("xray", _xray_amt)
 	_solid_mat.set_shader_parameter("goal_pos", _xray.global_position)
-	_solid_mat.set_shader_parameter("ground", 0.0 if _home_only else 1.0)  # no rooms below in the intro
+	_solid_mat.set_shader_parameter("ground", 0.0)  # floor under the player stays solid
 	if focus:
 		_solid_mat.set_shader_parameter("ground_down", down())
 		_solid_mat.set_shader_parameter("feet", focus.global_position + down() * 0.8)
 	if _haze_mat:  # the x-ray sees through it
 		_haze_mat.set_shader_parameter("opacity", haze_opacity * (1.0 - _xray_amt))
-	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 1.5)
-	_xray_mat.albedo_color.a = 0.9 * _xray_amt
-	var halo := (_xray.get_child(1) as MeshInstance3D).material_override as StandardMaterial3D
-	halo.albedo_color.a = 0.25 * pulse * _xray_amt
+	_xray_mat.set_shader_parameter("strength", _xray_amt)
+
+
+const CRATE_MODEL := "res://assets/models/wooden_crate_01/wooden_crate_01_1k.gltf"  # Poly Haven
+const CRATE_MODEL_TEX := "res://assets/models/wooden_crate_01/textures/wooden_crate_01_diff_1k.jpg"
+@export var crate_model_brightness := 1.5  ## the model's albedo is dark and the scene is unshaded
+
+## Poly Haven chest, merged into one mesh and stretched to fill the crate_size cube (the chest is
+## not cube-shaped, and the collision is). Face shading is baked into vertex colours like the boxes.
+func _model_crate_mesh() -> ArrayMesh:
+	var scene := load(CRATE_MODEL) as PackedScene
+	if scene == null:
+		return null
+	var root := scene.instantiate() as Node3D
+	var parts: Array = []  # [mesh, transform from root]
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var it: Array = stack.pop_back()
+		var n: Node3D = it[0]
+		var t: Transform3D = it[1] * n.transform if n != root else it[1]
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+			parts.append([(n as MeshInstance3D).mesh, t])
+		for c in n.get_children():
+			if c is Node3D:
+				stack.append([c, t])
+	var box := AABB()
+	var first := true
+	for part in parts:
+		var m: Mesh = part[0]
+		var bb: AABB = part[1] * m.get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	root.free()
+	if first:
+		return null
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = load(CRATE_MODEL_TEX)
+	mat.albedo_color = Color(crate_model_brightness, crate_model_brightness, crate_model_brightness)
+	var out := ArrayMesh.new()
+	var centre := box.get_center()
+	var k := Vector3.ONE * crate_size / box.size.max(Vector3.ONE * 1e-4)
+	for part in parts:
+		var m: Mesh = part[0]
+		var xf: Transform3D = part[1]
+		for si in m.get_surface_count():
+			var arr := m.surface_get_arrays(si)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			var cols := PackedColorArray()
+			cols.resize(verts.size())
+			for i in verts.size():
+				verts[i] = (xf * verts[i] - centre) * k
+				var nn := (xf.basis * norms[i]).normalized()
+				var shade := maxf(nn.y, 0.0) + 0.5 * maxf(-nn.y, 0.0) + 0.75 * absf(nn.x) + 0.62 * absf(nn.z)
+				cols[i] = Color(shade, shade, shade, 1.0)
+				norms[i] = nn
+			arr[Mesh.ARRAY_VERTEX] = verts
+			arr[Mesh.ARRAY_NORMAL] = norms
+			arr[Mesh.ARRAY_COLOR] = cols
+			arr[Mesh.ARRAY_TANGENT] = null
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			out.surface_set_material(out.get_surface_count() - 1, mat)
+	return out
 
 
 func _build_crate_mesh() -> ArrayMesh:
+	var model := _model_crate_mesh()
+	if model:
+		return model
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_box(st, Vector3.ZERO, Vector3.ONE * crate_size, crate_color)
+	_add_box(st, Vector3.ZERO, Vector3.ONE * crate_size, Color(crate_color, 0.99))  # alpha 0.99 = "don't texture" for solid.gdshader
 	# darker bands so crates read as crates, not level blocks
-	var band := crate_color.darkened(0.45)
+	var band := Color(crate_color.darkened(0.45), 0.99)
 	for a in 3:
 		var sz := Vector3.ONE * (crate_size + 0.02)
 		sz[a] = crate_size * 0.2

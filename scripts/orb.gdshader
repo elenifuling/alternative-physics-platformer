@@ -1,7 +1,7 @@
 shader_type spatial;
 // The goal: a soft glowing orb. Camera-facing quad, additive. UV 0..1 across the quad.
 // Breathes, bobs, has a slow swirl inside and a few motes circling it.
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled;
 
 uniform vec3 core_color : source_color = vec3(1.0, 0.95, 0.75);
 uniform vec3 glow_color : source_color = vec3(1.0, 0.6, 0.15);
@@ -9,6 +9,9 @@ uniform float quad_size = 3.0;      // world units across the quad
 uniform float breathe_speed = 1.6;
 uniform float bob_height = 0.12;
 uniform float intensity = 1.3;
+uniform float strength = 1.0;       // x-ray copy fades this in
+
+uniform float ring = 0.0;           // x-ray copy: thin ring so it reads as seen through a wall
 
 varying vec2 quv;
 
@@ -28,7 +31,7 @@ void fragment() {
 	float ang = atan(quv.y, quv.x);
 	float core = exp(-r * r * 38.0);
 	float body = exp(-r * r * 9.0);
-	float halo = smoothstep(1.0, 0.0, r);
+	float halo = 1.0 - smoothstep(0.0, 1.0, r);  // (edge0 > edge1 is undefined: it lit the whole quad)
 	halo *= halo * 0.35;
 	float swirl = 0.5 + 0.5 * sin(ang * 3.0 + TIME * 2.0 + r * 14.0);
 	body *= 0.8 + 0.35 * swirl;
@@ -40,6 +43,7 @@ void fragment() {
 		motes += exp(-dot(quv - m, quv - m) * 900.0);
 	}
 	vec3 col = core_color * core * 1.6 + glow_color * (body + halo) + core_color * motes;
+	col += core_color * ring * exp(-pow((length(quv) - 0.55) * 14.0, 2.0)) * 0.8;
 	float edge = 1.0 - smoothstep(0.85, 1.0, length(quv));  // never show the quad edge
-	ALBEDO = col * intensity * edge * (0.9 + 0.2 * breathe);
+	ALBEDO = col * intensity * strength * edge * (0.9 + 0.2 * breathe);
 }

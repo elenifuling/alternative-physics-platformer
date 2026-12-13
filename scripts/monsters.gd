@@ -111,6 +111,7 @@ func _build(c: Creature) -> void:
 	c.body.add_collision_exception_with(player)
 	c.material = ShaderMaterial.new()
 	c.material.shader = preload("res://scripts/creature.gdshader")
+	c.material.set_shader_parameter("hide_tex", preload("res://assets/tex/rock_boulder_cracked.jpg"))
 	c.mesh = MultiMesh.new()
 	c.mesh.transform_format = MultiMesh.TRANSFORM_3D
 	c.mesh.mesh = _monster_mesh
@@ -324,6 +325,7 @@ func _draw_creatures() -> void:
 				c.mesh.set_instance_transform(k, space.copies[k] * local)
 				c.mesh.set_instance_custom_data(k, Color(1.0 if k == near else 0.0, 0, 0, 0))
 		c.material.set_shader_parameter("xray", space.xray_amount())
+		c.material.set_shader_parameter("tex_amount", 0.0 if c.is_critter else 1.0)
 		c.silhouette.visible = space.xray_amount() > 0.0
 		c.silhouette.transform = space.copies[space._nearest_copy(c.pos)] * local
 		c.material.set_shader_parameter("turning",
