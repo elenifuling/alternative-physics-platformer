@@ -121,6 +121,7 @@ func load_level(lv: Dictionary) -> void:
 	_solid_mat = ShaderMaterial.new()
 	_solid_mat.shader = preload("res://scripts/solid.gdshader")
 	_solid_mat.set_shader_parameter("device_tex", load(TEX_DIR + "plastered_wall_04.jpg"))
+	_solid_mat.set_shader_parameter("rock_tex", load(TEX_DIR + "rock_wall_08.jpg"))
 	_solid_mat.set_shader_parameter("crate_tex", load(TEX_DIR + "painted_metal_shutter.jpg"))
 	cycle_textures(0)
 	var mesh := _build_room_mesh()
@@ -703,7 +704,8 @@ func _build_room_mesh() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for b: Array in level["boxes"]:
 		if (b[2] as Color).a >= 1.0:
-			_add_box(st, b[0], b[1], b[2])
+			# A 4th entry "rock" asks for the rock texture on every face (vertex alpha 0.998, see solid.gdshader)
+			_add_box(st, b[0], b[1], Color(b[2], 0.998) if b.size() > 3 and b[3] == "rock" else b[2])
 	for a in (3 if show_edges else 0):
 		for s1 in [-1.0, 1.0]:
 			for s2 in [-1.0, 1.0]:
