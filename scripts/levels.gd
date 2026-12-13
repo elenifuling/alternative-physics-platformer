@@ -36,7 +36,7 @@ const GLASS_C := Color(0.6, 0.85, 1.0, 0.22)  # alpha < 1 = drawn as glass, stil
 
 
 ## Each part opens with a safe room where the new idea happens to the player on its own, then uses it.
-## Every mechanic has turned up by level 12: people playing a jam game may not stay much longer.
+## Every mechanic has turned up by level 13: people playing a jam game may not stay much longer.
 static func all() -> Array[Dictionary]:
 	return [
 		# Looping space
@@ -49,7 +49,7 @@ static func all() -> Array[Dictionary]:
 		both_sides(),
 		# FTL
 		lift_off(),
-		light_speed(),
+		pendulum(),
 		slow_motion(),
 		# The reverse gun
 		boomerang(),
@@ -64,8 +64,8 @@ static func all() -> Array[Dictionary]:
 		mirror_lane(),
 		gravity_shelf(),
 		# Finale
-		pendulum(),
 		full_circle(),
+		# Toys from every part
 		sandbox(),
 	]
 
@@ -271,6 +271,7 @@ static func lift_off() -> Dictionary:
 	return lv
 
 
+## Not in the game at the moment: Lift off teaches the same thing.
 ## The platform up to the goal is a blur. Run down the open lane, round and round the torus, until
 ## you hit FTL: the world slows down enough to ride it.
 static func light_speed() -> Dictionary:
@@ -380,7 +381,7 @@ static func slow_motion() -> Dictionary:
 
 
 ## First shot. A straight corridor with a monster stuck in it. Fire past it: the beam starts at the far
-## wall, slowly comes back, and hits the monster from behind.
+## wall, flies back to the gun, and hits the monster from behind.
 static func boomerang() -> Dictionary:
 	var lv := make("Boomerang", ["shift", "shift", "shift"])
 	var boxes := full_floor()
@@ -390,7 +391,7 @@ static func boomerang() -> Dictionary:
 	lv["boxes"] = boxes
 	lv["haze"] = false
 	lv["gun"] = true
-	lv["beam_speed"] = 5.0
+	lv["beam_speed"] = 18.0  # slow enough to follow, fast enough not to look like it flew there first
 	lv["keys"] = ["fire"]
 	lv["monsters"] = [[Vector3(0, -4.5, -2), 0.0]]
 	lv["spawn"] = Vector3(0, -3.5, 6.5)
@@ -472,10 +473,34 @@ static func full_circle() -> Dictionary:
 	return lv
 
 
-## Old test room with a couple of crates to mess around with.
+## A bigger room with a bit of everything. Floor and ceiling are a half-turn, so the hole drops you
+## at (-x, -z); z is a mirror, so walking through it swaps left and right; x is a plain loop to run in.
 static func sandbox() -> Dictionary:
-	var lv := make("Sandbox", ["shift", "shift", "shift"])
-	lv["crates"] = [Vector3(2, -4, -3), Vector3(-2, -4, -3)]
+	var lv := make("Sandbox", ["shift", "half", "mirror"], Vector3(20, 10, 20))
+	lv["boxes"] = [
+		[Vector3(-2.5, -4.75, 0), Vector3(15, 0.5, 20), FLOOR_C],            # floor, hole at (6, -5)
+		[Vector3(8.5, -4.75, 0), Vector3(3, 0.5, 20), FLOOR_C],
+		[Vector3(6, -4.75, -8), Vector3(2, 0.5, 4), FLOOR_C],
+		[Vector3(6, -4.75, 3), Vector3(2, 0.5, 14), FLOOR_C],
+		[Vector3(-4, -2, -7.5), Vector3(4, 5, 4), LEDGE_C],                  # tower for the lift, top y = 0.5
+		[Vector3(-6, -2.5, -1.5), Vector3(5, 4, 0.5), WALL_C],               # something to shoot through
+		[Vector3(4.25, -2.5, 1.5), Vector3(0.5, 4, 1), GLASS_C],             # monster cage, door on the left
+		[Vector3(4.25, -2.5, 4.5), Vector3(0.5, 4, 1), GLASS_C],
+		[Vector3(4.25, -1, 3), Vector3(0.5, 1, 2), GLASS_C],
+		[Vector3(8.75, -2.5, 3), Vector3(0.5, 4, 4), GLASS_C],
+		[Vector3(6.5, -2.5, 0.75), Vector3(5, 4, 0.5), GLASS_C],
+		[Vector3(6.5, -2.5, 5.25), Vector3(5, 4, 0.5), GLASS_C],
+	]
+	lv["haze"] = false
+	lv["ftl"] = true
+	lv["gun"] = true
+	lv["doors"] = [[Vector3(4.25, -3, 3), Vector3(0.5, 3, 2), "a"]]
+	lv["plates"] = [[Vector3(0, -4.5, 3), "a"]]
+	lv["crates"] = [Vector3(-2, -4, 1), Vector3(2, -4, -2)]
+	lv["movers"] = [[Vector3(-0.4, -4.6, -7.5), Vector3(3, 0.4, 3), Vector3(0, 5, 0), 0.2, MOVER_C]]
+	lv["monsters"] = [[Vector3(6.5, -4.5, 3), 4.0], [Vector3(-3.5, -4.5, -3.6), 0.0]]  # caged, and a target
+	lv["spawn"] = Vector3(-2, -3.5, 6)
+	lv["goal"] = Vector3(-4.5, 1.5, -7.5)
 	return lv
 
 

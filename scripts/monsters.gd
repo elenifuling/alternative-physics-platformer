@@ -20,6 +20,7 @@ const HUGE_AABB := AABB(Vector3.ONE * -200.0, Vector3.ONE * 400.0)
 const CENTRE := 0.9  ## body centre above the floor
 
 @export var min_view_angle := 75.0  ## degrees between the two views
+@export var hint_angle := 52.0      ## it starts to tremble when the two views are this far apart
 @export var view_distance := 24.0   ## further copies are lost in the fog and don't count
 @export var turn_time := 1.2        ## seconds both views must be held
 @export var monster_speed := 5.2    ## default: just under walking speed
@@ -53,6 +54,7 @@ class Creature:
 	var detour_side := 1.0         # ...and which way
 	var is_critter := false
 	var seen := 0.0                # 0 to 1: how far it has turned
+	var hint := 0.0                # 0 to 1: how close the player is to seeing two sides of it
 	var pop := 1.0                 # 0 to 1: the critter's bounce as it appears
 	var moving := false
 	var dying := -1.0              # 0 to 1 once the reverse gun hits it, then it is gone
@@ -135,7 +137,10 @@ func _physics_process(delta: float) -> void:
 				_remove(c)
 			continue
 		var too_fast := c.speed * WorldClock.time_scale > max_look_speed
-		var watched := not c.is_critter and not too_fast and _seen_from_two_sides(c)
+		var angle := 0.0 if c.is_critter or too_fast else _angle_between_views(c)
+		var watched := angle >= min_view_angle
+		# Getting warmer: shows that it is the angle that matters, not how many copies you see.
+		c.hint = move_toward(c.hint, smoothstep(hint_angle, min_view_angle, angle), delta * 3.0)
 		if not c.is_critter:
 			c.seen = move_toward(c.seen, 1.0 if watched else 0.0, delta / turn_time)
 			if c.seen >= 1.0:
@@ -254,11 +259,12 @@ func _turn(c: Creature) -> void:
 	c.silhouette.mesh = _critter_mesh
 
 
-## True if two copies on screen show sides of the creature at least min_view_angle apart.
-func _seen_from_two_sides(c: Creature) -> bool:
+## Degrees between the two most different sides of the creature on screen; 0 with fewer than two copies.
+func _angle_between_views(c: Creature) -> float:
 	var camera: Camera3D = player.get_viewport().get_camera_3d()
 	if camera == null:
-		return false
+		return 0.0
+	var widest := 0.0
 	var eye := camera.global_position
 	var views: Array[Vector3] = []  # direction to the eye, in the creature's own room frame
 	for g: Transform3D in space.copies:
@@ -270,10 +276,9 @@ func _seen_from_two_sides(c: Creature) -> bool:
 			continue
 		var view := (frame.basis.inverse() * (eye - at)).normalized()
 		for other in views:
-			if rad_to_deg(view.angle_to(other)) >= min_view_angle:
-				return true
+			widest = maxf(widest, rad_to_deg(view.angle_to(other)))
 		views.append(view)
-	return false
+	return widest
 
 
 func _nearest_player(from: Vector3) -> Vector3:
@@ -311,4 +316,5 @@ func _draw_creatures() -> void:
 			c.mesh.set_instance_transform(k, space.copies[k] * local)
 		c.silhouette.visible = space.xray_amount() > 0.0
 		c.silhouette.transform = space.copies[space._nearest_copy(c.pos)] * local
-		c.material.set_shader_parameter("turning", 1.0 if c.dying >= 0.0 else c.seen)
+		c.material.set_shader_parameter("turning",
+				1.0 if c.dying >= 0.0 else 0.0 if c.is_critter else 0.6 * c.hint + 0.4 * c.seen)

@@ -121,8 +121,7 @@ func fire() -> void:
 	impact = space.wrap_local(impact) * impact
 	_search = BeamPath.new(space.half, space.gens, space.solids())
 	_task = WorkerThreadPool.add_task(_search.solve.bind(impact, _muzzle_local()))
-	_at_self = aim["self"]
-	_kick = 1.0
+	_at_self = aim["self"]  # no kick yet: that comes when the beam arrives
 
 
 func _process(delta: float) -> void:
@@ -256,10 +255,10 @@ func _draw_beam() -> void:
 	_beam.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_beam_mat.set_shader_parameter("head", _head)
 	_beam_mat.set_shader_parameter("fade", _fade)
-	# The ball starts as a flash at the impact point, then leads the beam home.
+	# The ball leads the beam home. A big flash at the start would look like a shot landing there.
 	var at := clampi(_lengths.bsearch(_head), 1, points.size() - 1)
 	var along := inverse_lerp(_lengths[at - 1], _lengths[at], _head)
-	var size := tip_radius * _fade * (1.0 + 3.0 * maxf(1.0 - _head / 1.5, 0.0))
+	var size := tip_radius * _fade * (1.0 + 0.6 * maxf(1.0 - _head / 1.5, 0.0))
 	var ball := Transform3D(Basis.from_scale(Vector3.ONE * maxf(size, 0.001)), points[at - 1].lerp(points[at], along))
 	for i in _near.size():
 		_tips.set_instance_transform(i, _near[i] * ball)
@@ -296,7 +295,7 @@ func _update_view() -> void:
 		var side := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
 		_marker.global_transform = Transform3D(Basis(side, n, side.cross(n)), aim["position"] + n * 0.03)
 	_model.position = Vector3(0.26, -0.22, -0.5 + 0.08 * _kick)
-	_core_mat.albedo_color = Color(0.25, 0.5, 0.6).lerp(Color(0.8, 1.0, 1.0), 1.0 if busy() else _kick)
+	_core_mat.albedo_color = Color(0.25, 0.5, 0.6).lerp(Color(0.8, 1.0, 1.0), _kick)
 	# The x-ray opens a hole in the wall towards whatever the shot would land on.
 	if shown and not aim.is_empty() and aim["through"]:
 		space.set_lens(aim["position"], aim["wall"], space.xray_amount())

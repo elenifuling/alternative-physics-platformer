@@ -13,6 +13,11 @@ uniform vec3 lens_pos;                 // world space
 uniform vec3 lens_min;                 // that wall, world space
 uniform vec3 lens_max;
 uniform float lens_radius = 4.5;
+uniform float ground = 0.0;            // 0 to 1: hole in the ground round the player, to see the room below
+uniform vec3 feet;                     // world space
+uniform vec3 ground_down;
+uniform float ground_radius = 5.0;
+uniform float ground_depth = 3.0;      // through a ledge, the floor and the ceiling under it
 uniform float eye_radius = 0.4;        // cone radius at the eye...
 uniform vec3 tint : source_color = vec3(0.35, 0.5, 0.75);
 uniform vec3 edge_color : source_color = vec3(0.55, 0.9, 1.0);
@@ -49,6 +54,12 @@ void fragment() {
 		bool in_wall = all(greaterThan(world_pos, lens_min - 0.02)) && all(lessThan(world_pos, lens_max + 0.02));
 		if (lens > 0.0 && in_wall) {
 			in_sight = max(in_sight, lens * sight_cone(world_pos, cam, lens_pos, lens_radius, 0.3));
+		}
+
+		vec3 from_feet = world_pos - feet;
+		float depth = dot(from_feet, ground_down);
+		if (depth > -0.05 && depth < ground_depth && length(from_feet - ground_down * depth) < ground_radius) {
+			in_sight = max(in_sight, ground);
 		}
 
 		if (in_sight * xray > 0.5 && edge < 0.5) {
