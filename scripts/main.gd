@@ -174,6 +174,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			load_title()
 		else:
 			load_level(level_index)
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_T:
+		print("textures: ", space.cycle_textures())
 	elif event.is_action_pressed("next_level"):
 		_next_level()
 

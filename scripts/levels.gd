@@ -31,7 +31,7 @@ const ROOM := Vector3(16, 10, 16)
 
 const FLOOR_C := Color(0.35, 0.4, 0.5)
 const WALL_C := Color(0.55, 0.55, 0.65)
-const LEDGE_C := Color(0.8, 0.5, 0.9)
+const LEDGE_C := WALL_C  # was pink; now textured like the walls
 const MOVER_C := Color(1.0, 0.45, 0.2)
 const CEIL_C := Color(0.3, 0.32, 0.42)
 const GLASS_C := Color(0.6, 0.85, 1.0, 0.22)  # alpha < 1 = drawn as glass, still solid
