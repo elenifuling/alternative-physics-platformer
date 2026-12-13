@@ -293,7 +293,8 @@ func _update_view() -> void:
 func _build_model() -> void:
 	_model = Node3D.new()
 	player._cam.add_child(_model)
-	var grey := _flat(Color(0.3, 0.32, 0.4))
+	var grey := _flat(Color(0.8, 0.85, 1.0))
+	grey.albedo_texture = load("res://assets/tex/blue_metal_plate.jpg")  # Poly Haven
 	var dark := _flat(Color(0.16, 0.17, 0.22))
 	_core_mat = _flat(Color.WHITE)
 	_part(Vector3(0, -0.07, 0.12), Vector3(0.045, 0.13, 0.06), dark)    # grip

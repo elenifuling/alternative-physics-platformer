@@ -2,7 +2,7 @@ shader_type spatial;
 // Hazy membrane drawn on the room's boundary faces. Only visible where walls leave a gap,
 // so every walk-through seam becomes a mostly-opaque "portal".
 // style: 0 flat, 1 shimmer, 2 shimmer that clears up close, 3 opaque shimmer (no peeking)
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, cull_disabled, depth_draw_always, shadows_disabled;
 
 uniform int style = 1;
 uniform vec3 haze_color : source_color = vec3(0.45, 0.5, 0.8);
