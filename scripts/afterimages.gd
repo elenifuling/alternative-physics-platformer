@@ -13,6 +13,7 @@ const HUGE_AABB := AABB(Vector3.ONE * -200.0, Vector3.ONE * 400.0)
 @export var max_images := 48
 @export var draw_distance := 33.0  ## only leave afterimages in copies whose centre is this close
 
+var tumble := Basis.IDENTITY  ## ending: turns the copies as they fall
 var player  # set by main
 var space   # GluedSpace, set by main
 var _copies: Array[Transform3D] = []  # home first
@@ -58,6 +59,8 @@ func _process(_delta: float) -> void:
 	_material.set_shader_parameter("now", WorldClock.now)
 	_echoes.visible_instance_count = 0 if player.in_intro() else -1  # intro shows the home room only
 	var local := _player_local()
+	if tumble != Basis.IDENTITY:
+		local = Transform3D(tumble, space.W.affine_inverse() * player.global_position) * _mesh_offset
 	for k in _echoes.instance_count:
 		_echoes.set_instance_transform(k, space.copies[k + 1] * local)
 

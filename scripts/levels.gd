@@ -107,6 +107,26 @@ static func title() -> Dictionary:
 	return lv
 
 
+## The end: a fall through a looping void with bits of level in it, into a black hole. See ending.gd.
+static func ending() -> Dictionary:
+	var lv := make("", ["shift", "shift", "shift"], Vector3(15, 18, 15))
+	lv["boxes"] = [
+		[Vector3(-5.5, 5, -4), Vector3(3, 0.5, 3), FLOOR_C],
+		[Vector3(5.5, -2, -5.5), Vector3(0.5, 3, 2.5), WALL_C],
+		[Vector3(6, -7, 3), Vector3(2, 0.5, 3), FLOOR_C],
+		[Vector3(-6, -4, 5), Vector3(2, 2, 0.5), WALL_C],
+		[Vector3(4.5, 6, 6), Vector3(1.2, 1.2, 1.2), LEDGE_C],
+	]
+	lv.erase("goal")
+	lv["haze"] = false
+	lv["ending"] = true
+	lv["critters"] = [Vector3(2.6, -4.2, -2.4)]
+	lv["crates"] = [Vector3(-3, -4.5, -3)]
+	lv["fog"] = 0.03
+	lv["spawn"] = Vector3(0, 0, 0)
+	return lv
+
+
 # --- Level drafts -------------------------------------------------------------------------------
 
 ## First steps. The goal is right there behind a window, and the only door is behind you. Walk out of
