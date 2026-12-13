@@ -124,6 +124,7 @@ func load_level(lv: Dictionary) -> void:
 	_visual_root = Node3D.new()
 	add_child(_visual_root)
 	_build_xray()
+	_build_orbs()
 	for g in copies:
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
@@ -699,7 +700,6 @@ func _build_room_mesh() -> ArrayMesh:
 	for b: Array in level["boxes"]:
 		if (b[2] as Color).a >= 1.0:
 			_add_box(st, b[0], b[1], b[2])
-	_add_box(st, level["goal"], Vector3.ONE * goal_size, goal_color)
 	for a in (3 if show_edges else 0):
 		for s1 in [-1.0, 1.0]:
 			for s2 in [-1.0, 1.0]:
@@ -740,6 +740,26 @@ var _xray_wait := 0.0
 var _xray_amt := 0.0
 
 
+## The goal is a glowing orb (orb.gdshader), one billboard per room copy.
+func _build_orbs() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	quad.custom_aabb = AABB(Vector3.ONE * -3.0, Vector3.ONE * 6.0)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/orb.gdshader")
+	m.set_shader_parameter("quad_size", goal_size * 3.75)
+	quad.material = m
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = quad
+	mm.instance_count = copies.size()
+	for k in copies.size():
+		mm.set_instance_transform(k, copies[k] * Transform3D(Basis(), level["goal"]))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	_visual_root.add_child(mmi)
+
+
 func _build_xray() -> void:
 	_xray_mat = StandardMaterial3D.new()
 	_xray_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -752,8 +772,9 @@ func _build_xray() -> void:
 	_xray.position = level["goal"]
 	for sz: Vector3 in [Vector3.ONE * goal_size * 1.15, Vector3.ONE * goal_size * 1.8]:  # core + halo
 		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = sz
+		var bm := SphereMesh.new()
+		bm.radius = sz.x / 2.0
+		bm.height = sz.x
 		mi.mesh = bm
 		mi.material_override = _xray_mat if _xray.get_child_count() == 0 else _halo_mat()
 		_xray.add_child(mi)
