@@ -780,9 +780,9 @@ func set_lens(target: Vector3, wall: AABB, amount: float) -> void:
 	_solid_mat.set_shader_parameter("lens", amount)
 
 
-func xray(delay := 0.0) -> void:
+func xray(delay := 0.0, time := -1.0) -> void:
 	_xray_wait = delay
-	_xray_left = xray_time
+	_xray_left = xray_time if time < 0.0 else time
 
 
 func _process(delta: float) -> void:
